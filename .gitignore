@@ -1,0 +1,26 @@
+# BIKExplore — .gitignore
+
+node_modules/
+dist/
+.env
+*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Debug build artifacts
+*.map
+
+# Playwright
+playwright-report/
+test-results/
+
+# Temp
+*.tmp
