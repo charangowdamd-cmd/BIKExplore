@@ -1,10 +1,17 @@
-// BIKExplore entry point — M0 skeleton
+// BIKExplore entry point — M1
 // Phaser 4 / WebGL / 320×180 logical canvas
 
 import Phaser from 'phaser';
 import { BootScene } from './scenes/Boot';
 import { PreloadScene } from './scenes/Preload';
 import { TitleScene } from './scenes/Title';
+import { WorldScene } from './scenes/World';
+import { DebugScene } from './scenes/Debug';
+import { TuningScene } from './scenes/Tuning';
+import { GarageScene } from './scenes/Garage';
+import { PauseScene } from './scenes/Pause';
+import { JournalScene } from './scenes/Journal';
+import { attachIntegerScale } from './platform/scale';
 
 // Logical resolution — LOCKED (GDD §11)
 export const LOGICAL_W = 320;
@@ -34,11 +41,15 @@ if (!hasWebGL()) {
     roundPixels: true,      // MUST be explicit — Phaser 4 defaults to false (GDD §13)
     parent: document.body,
     scale: {
-      mode: Phaser.Scale.FIT,
+      mode: Phaser.Scale.NONE,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [BootScene, PreloadScene, TitleScene],
+    scene: [BootScene, PreloadScene, TitleScene, WorldScene, DebugScene, TuningScene, GarageScene, PauseScene, JournalScene],
   });
+
+  if (game.canvas) {
+    attachIntegerScale(game.canvas);
+  }
 
   // Expose for debugging in dev
   if (import.meta.env.DEV) {

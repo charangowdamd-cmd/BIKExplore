@@ -66,10 +66,36 @@ else fail('SaveV1Schema missing from storage.ts');
 if (storageFile.includes("schema: z.literal(1)")) ok('Save schema version 1 locked');
 else fail('Save schema version guard missing');
 
-// 6. Test files exist for key modules
+// 6. Missions M01–M10 present
+const missionsFile = readFileSync(join(src, 'content', 'missions.ts'), 'utf-8');
+for (let i = 1; i <= 10; i++) {
+  const id = `M${String(i).padStart(2, '0')}`;
+  if (missionsFile.includes(`id: '${id}'`)) ok(`Mission '${id}' defined`);
+  else fail(`Mission '${id}' missing from missions.ts`);
+}
+
+// 7. Races & Regions present
+const racesFile = readFileSync(join(src, 'content', 'races.ts'), 'utf-8');
+for (const rId of ['race_school_bus', 'race_coffee_loop', 'race_kabirs_line']) {
+  if (racesFile.includes(`id: '${rId}'`)) ok(`Race '${rId}' defined`);
+  else fail(`Race '${rId}' missing from races.ts`);
+}
+
+const regionsFile = readFileSync(join(src, 'content', 'regions.ts'), 'utf-8');
+for (const reg of ['hosahalli', 'mistwood']) {
+  if (regionsFile.includes(`id: '${reg}'`)) ok(`Region '${reg}' defined`);
+  else fail(`Region '${reg}' missing from regions.ts`);
+}
+
+// 8. Test files exist for key modules
 const testPaths = [
   join(__dir, '..', 'tests', 'sim', 'vehicle.test.ts'),
   join(__dir, '..', 'tests', 'sim', 'gates.test.ts'),
+  join(__dir, '..', 'tests', 'sim', 'missions.test.ts'),
+  join(__dir, '..', 'tests', 'sim', 'race.test.ts'),
+  join(__dir, '..', 'tests', 'sim', 'upgrades.test.ts'),
+  join(__dir, '..', 'tests', 'sim', 'exploration.test.ts'),
+  join(__dir, '..', 'tests', 'sim', 'scale.test.ts'),
 ];
 for (const p of testPaths) {
   if (existsSync(p)) ok(`Test file exists: ${p.split(/[/\\]/).slice(-2).join('/')}`);

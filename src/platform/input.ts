@@ -1,5 +1,6 @@
-// InputService — maps devices to named actions (GDD §4)
-// Game code never reads keys directly; use ActionState snapshots
+// InputService — maps devices to named actions (GDD §4).
+// Game code never reads keys directly; use ActionState snapshots.
+// swap callback added for M1 vehicle cycling.
 
 export type ActionName =
   | 'up' | 'down' | 'left' | 'right'
@@ -43,19 +44,37 @@ const DEFAULT_KEYS: Record<ActionName, string[]> = {
 };
 
 export class InputService {
-  private held = new Set<string>();
+  private held     = new Set<string>();
   private bindings: Record<ActionName, string[]>;
+  private swapWasDown = false;
+
+  /** Phaser keyboard plugin reference — set by World scene for F-key listeners. */
+  keyboard: Phaser.Input.Keyboard.KeyboardPlugin | null = null;
+
+  /** Called once per frame when swapVehicle is newly pressed (edge-trigger). */
+  onSwapPress: (() => void) | null = null;
+
+  private onKeyDown = (e: KeyboardEvent): void => { this.held.add(e.code); };
+  private onKeyUp   = (e: KeyboardEvent): void => { this.held.delete(e.code); };
+  private onBlur    = (): void => { this.held.clear(); };
 
   constructor(bindings = DEFAULT_KEYS) {
     this.bindings = { ...bindings };
-    window.addEventListener('keydown', e => this.held.add(e.code));
-    window.addEventListener('keyup',   e => this.held.delete(e.code));
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup',   this.onKeyUp);
     // On blur, clear all held keys so nothing sticks (FR-30)
-    window.addEventListener('blur',    () => this.held.clear());
+    window.addEventListener('blur',    this.onBlur);
+  }
+
+  destroy(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup',   this.onKeyUp);
+    window.removeEventListener('blur',    this.onBlur);
+    this.held.clear();
   }
 
   snapshot(): ActionState {
-    const isDown = (action: ActionName) =>
+    const isDown = (action: ActionName): boolean =>
       this.bindings[action].some(k => this.held.has(k));
 
     const u = isDown('up'),    d = isDown('down');
@@ -66,11 +85,16 @@ export class InputService {
     let dir: { x: number; y: number } | null = null;
     if (len > 0) { dx /= len; dy /= len; dir = { x: dx, y: dy }; }
 
+    // Edge-trigger for swap
+    const swapNow = isDown('swapVehicle');
+    if (swapNow && !this.swapWasDown) this.onSwapPress?.();
+    this.swapWasDown = swapNow;
+
     return {
       up: u, down: d, left: l, right: r,
       brake: isDown('brake'),
       interact: isDown('interact'),
-      swapVehicle: isDown('swapVehicle'),
+      swapVehicle: swapNow,
       map: isDown('map'),
       pause: isDown('pause'),
       quickRestart: isDown('quickRestart'),
@@ -85,5 +109,6 @@ export class InputService {
 
   release(): void {
     this.held.clear();
+    this.swapWasDown = false;
   }
 }
