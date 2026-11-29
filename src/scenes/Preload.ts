@@ -2,7 +2,6 @@
 // Heavy assets (Hosahalli tilemap, vehicle sprites) are deferred
 
 import Phaser from 'phaser';
-import { LOGICAL_W, LOGICAL_H } from '../main';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -12,7 +11,6 @@ export class PreloadScene extends Phaser.Scene {
   preload(): void {
     // Show a simple text progress bar
     const { width, height } = this.cameras.main;
-    const bar = this.add.rectangle(width / 2, height / 2, 120, 8, 0x444444);
     const fill = this.add.rectangle(width / 2 - 60, height / 2, 0, 6, 0xf0c040);
     fill.setOrigin(0, 0.5);
 

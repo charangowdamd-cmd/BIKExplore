@@ -6,6 +6,7 @@ import { MISSIONS } from '../content/missions';
 import { STAMPS } from '../content/regions';
 import { STRINGS, fmt } from '../content/strings';
 import type { SaveV1 } from '../platform/storage';
+import { addPixelText } from '../platform/pixelFont';
 
 export class JournalScene extends Phaser.Scene {
   private save!: SaveV1;
@@ -20,13 +21,9 @@ export class JournalScene extends Phaser.Scene {
     this.add.rectangle(LOGICAL_W / 2, LOGICAL_H / 2, LOGICAL_W - 24, LOGICAL_H - 20, 0x14141c, 0.95)
       .setStrokeStyle(1, 0x60c8f0);
 
-    this.add.text(20, 14, STRINGS.JOURNAL_TITLE, {
-      fontSize: '8px', color: '#60c8f0', fontFamily: 'monospace',
-    });
+    addPixelText(this, 20, 14, STRINGS.JOURNAL_TITLE, 8, '#60c8f0');
 
-    this.add.text(LOGICAL_W - 20, 14, STRINGS.GARAGE_CLOSE, {
-      fontSize: '6px', color: '#888888', fontFamily: 'monospace',
-    }).setOrigin(1, 0);
+    addPixelText(this, LOGICAL_W - 20, 14, STRINGS.GARAGE_CLOSE, 6, '#888888').setOrigin(1, 0);
 
     const stampLine = fmt('JOURNAL_STAMPS', {
       count: this.save.stamps.length,
@@ -40,9 +37,8 @@ export class JournalScene extends Phaser.Scene {
       lines.push(`${tag} ${m.id} (${m.regionId}) +${m.reward.credits}cr`);
     }
 
-    this.add.text(20, 30, lines, {
-      fontSize: '6px', color: '#ffffff', fontFamily: 'monospace', lineSpacing: 3,
-    });
+    const body = addPixelText(this, 20, 30, lines, 6, '#ffffff');
+    body.lineSpacing = 3;
 
     this.input.keyboard?.on('keydown-ESC', () => this.close());
     this.input.keyboard?.on('keydown-J',   () => this.close());

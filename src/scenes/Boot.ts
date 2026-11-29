@@ -3,6 +3,7 @@
 
 import Phaser from 'phaser';
 import { LOGICAL_W, LOGICAL_H } from '../main';
+import { installPixelFont } from '../platform/pixelFont';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -10,7 +11,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Confirm pixel-art settings are active
+    installPixelFont(this);
     this.cameras.main.setBackgroundColor('#1a1a1a');
     this.cameras.main.setBounds(0, 0, LOGICAL_W, LOGICAL_H);
 

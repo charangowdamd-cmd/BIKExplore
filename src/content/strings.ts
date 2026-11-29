@@ -11,10 +11,11 @@ export const STRINGS = {
 
   // ── HUD ──────────────────────────────────────────────────────────────────
   HUD_REGION_HOSAHALLI:   'Hosahalli',
-  HUD_M1_CONTROLS_HINT:   'WASD move  Space brake  Q swap  F3 debug  F4 tune  Esc pause',
+  HUD_M1_CONTROLS_HINT:   'WASD move  Space brake  Hold Q swap  F3 debug  F4 tune  Esc pause',
   HUD_SLOPE_SIGN:         'SLOPE\nRtg {rating}',
   HUD_CREDITS_LABEL:      '',           // credits shown as number; no prefix
   HUD_RECOVER_PROMPT:     'Hold R to recover',
+  HUD_SWAP_UNSAFE:        'Unsafe ground — cannot swap here.',
   HUD_SAVE_INDICATOR:     'Saving…',
   HUD_SAVE_NO_STORAGE:    'Storage full — progress not saved. Export to keep your data.',
 

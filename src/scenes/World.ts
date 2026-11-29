@@ -1,8 +1,3 @@
-// World scene — M1 grey-box prototype.
-// Four vehicles as coloured rectangles on a tiled terrain grid.
-// Wires SimManager, InputService (renamed to inputSvc), CameraService, VisibilityService.
-// Debug overlay (F3) and Tweakpane tuning (F4) launched as overlay scenes.
-
 import Phaser from 'phaser';
 import { LOGICAL_W, LOGICAL_H } from '../main';
 import { InputService } from '../platform/input';
@@ -13,37 +8,76 @@ import { VisibilityService } from '../platform/visibility';
 import { AudioService } from '../platform/audio';
 import { VEHICLES } from '../content/vehicles';
 import { TERRAINS } from '../content/terrain';
-import { STRINGS, fmt } from '../content/strings';
+import { STRINGS, fmt, type StringKey } from '../content/strings';
+import { GATES, canPass, type GateDef } from '../content/gates';
 import type { TerrainId } from '../content/vehicles';
 import type { TerrainQuery } from '../core/vehicle';
 import type { Vec2 } from '../core/vehicle';
 import type { SimSnapshot } from '../core/sim';
 import { loadSave, newSave, writeSave, type SaveV1 } from '../platform/storage';
+import { addPixelText, pixelTextValue } from '../platform/pixelFont';
 
-// ── Grey-box map constants (TUNE for M1) ─────────────────────────────────────
-const TILE_PX    = 16;
-const CELL_PX    = 8;
-const MAP_COLS   = 40;
-const MAP_ROWS   = 30;
-const MAP_W      = MAP_COLS * TILE_PX;
-const MAP_H      = MAP_ROWS * TILE_PX;
+const TILE_PX = 16;
+const CELL_PX = 8;
+const MAP_COLS = 40;
+const MAP_ROWS = 30;
+const MAP_W = MAP_COLS * TILE_PX;
+const MAP_H = MAP_ROWS * TILE_PX;
+const SWAP_HOLD_MS = 180;
+const SWAP_DURATION_MS = 600;
+const HIT_STOP_MS = 80;
 
 const VEHICLE_COLOURS: Record<string, number> = {
-  cycle:     0x60c8f0,
-  moped:     0xf0e060,
-  bike:      0xf07020,
+  cycle: 0x60c8f0,
+  moped: 0xf0e060,
+  bike: 0xf07020,
   adventure: 0x50d060,
 };
 
-type TerrainRowId = TerrainId;
+const TERRAIN_COLOURS: Record<TerrainId, number> = {
+  paved: 0x686868,
+  dirt: 0x8b6914,
+  trail: 0x5a7a2a,
+  gravel: 0x888888,
+  grass: 0x3a7a20,
+  sand: 0xd4b464,
+  mud: 0x5a4030,
+};
 
-function getTerrainAtRow(row: number): TerrainRowId {
-  if (row <  5) return 'paved';
+interface GateDemo {
+  id: string;
+  x: number;
+  y: number;
+  halfHeight: number;
+  hintKey: StringKey;
+  colour: number;
+}
+
+const GATE_DEMOS: GateDemo[] = [
+  { id: 'gate_narrow_bund', x: 96, y: 168, halfHeight: 14, hintKey: 'GATE_SIGN_NARROW', colour: 0x60c8f0 },
+  { id: 'gate_weight_bridge', x: 176, y: 168, halfHeight: 14, hintKey: 'GATE_SIGN_WEIGHT', colour: 0xd4b464 },
+  { id: 'gate_ford_stream', x: 256, y: 168, halfHeight: 14, hintKey: 'GATE_SIGN_FORD', colour: 0x4080c0 },
+  { id: 'gate_gap_estate', x: 336, y: 48, halfHeight: 14, hintKey: 'GATE_SIGN_GAP', colour: 0xf07020 },
+  { id: 'gate_surface_mud', x: 416, y: 168, halfHeight: 14, hintKey: 'GATE_SIGN_SURFACE', colour: 0x5a4030 },
+];
+
+function getTerrainAtRow(row: number): TerrainId {
+  if (row < 5) return 'paved';
   if (row < 10) return 'dirt';
   if (row < 15) return 'trail';
   if (row < 20) return 'gravel';
-  if (row < 25) return 'grass';
+  if (row < 23) return 'grass';
+  if (row < 27) return 'sand';
   return 'mud';
+}
+
+function getTerrainIdAt(pos: Vec2): TerrainId {
+  const row = Math.floor(pos.y / TILE_PX);
+  const surfaceGate = GATE_DEMOS.find(demo => demo.id === 'gate_surface_mud');
+  if (surfaceGate && Math.abs(pos.x - surfaceGate.x) <= 18 && Math.abs(pos.y - surfaceGate.y) <= surfaceGate.halfHeight) {
+    return 'mud';
+  }
+  return getTerrainAtRow(row);
 }
 
 function getSlopeAt(col: number, row: number): { rating: number; dir: number } {
@@ -52,22 +86,46 @@ function getSlopeAt(col: number, row: number): { rating: number; dir: number } {
   return { rating: 0, dir: 0 };
 }
 
+interface RadialItem {
+  bg: Phaser.GameObjects.Arc;
+  label: Phaser.GameObjects.BitmapText;
+}
+
 export class WorldScene extends Phaser.Scene {
-  // Renamed to avoid clash with Phaser.Scene.input (InputPlugin)
   private inputSvc!: InputService;
   private simManager!: SimManager;
   private collision!: CollisionGrid;
   private camService!: CameraService;
   private visibility!: VisibilityService;
   private audio!: AudioService;
+  private terrainQuery!: TerrainQuery;
 
   private riderRect!: Phaser.GameObjects.Rectangle;
   private save!: SaveV1;
   private recoverHeld = 0;
-  private recoverPromptText!: Phaser.GameObjects.Text;
-  private gateHintText!: Phaser.GameObjects.Text;
+  private recoverPromptText!: Phaser.GameObjects.BitmapText;
+  private recoverPromptBg!: Phaser.GameObjects.Rectangle;
+  private gateHintText!: Phaser.GameObjects.BitmapText;
+  private gateHintBg!: Phaser.GameObjects.Rectangle;
+  private gateHintMs = 0;
   private vehicleOrder: Array<keyof typeof VEHICLES> = ['cycle', 'moped', 'bike', 'adventure'];
   private vehicleIdx = 0;
+
+  private radialItems: RadialItem[] = [];
+  private radialOpen = false;
+  private radialPrevDown = false;
+  private radialHoldMs = 0;
+  private radialCursor = 0;
+  private pendingVehicleIdx = -1;
+  private swapTimerMs = 0;
+
+  private previousSpeed = 0;
+  private dustCooldownMs = 0;
+  private skidCooldownMs = 0;
+  private skidMarks: Phaser.GameObjects.Rectangle[] = [];
+  private hitStopMs = 0;
+  private lastHitStopAt = -1000;
+  private autosaveMs = 0;
 
   constructor() { super({ key: 'World' }); }
 
@@ -83,7 +141,6 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create(): void {
-    // ── Collision grid ────────────────────────────────────────────────────
     this.collision = new CollisionGrid(
       Math.ceil(MAP_W / CELL_PX),
       Math.ceil(MAP_H / CELL_PX),
@@ -91,105 +148,129 @@ export class WorldScene extends Phaser.Scene {
     );
     this.buildCollisionGrid();
 
-    // ── Terrain query ─────────────────────────────────────────────────────
-    const terrainQuery: TerrainQuery = (pos: Vec2) => {
+    this.terrainQuery = (pos: Vec2) => {
       const col = Math.floor(pos.x / TILE_PX);
       const row = Math.floor(pos.y / TILE_PX);
-      const id  = getTerrainAtRow(row);
+      const id = getTerrainIdAt(pos);
       const { rating: slopeRating, dir: slopeDir } = getSlopeAt(col, row);
       return { def: TERRAINS[id], slopeRating, slopeDir };
     };
-    const slide = (pos: Vec2, delta: Vec2, radius: number) =>
-      this.collision.moveAndSlide(pos, delta, radius);
 
-    // ── Sim ────────────────────────────────────────────────────────────────
-    const startPos: Vec2 = { x: 80, y: 40 };
+    const slide = (pos: Vec2, delta: Vec2, radius: number): Vec2 => {
+      const snap = this.simManager.snapshot();
+      let adjustedDelta = delta;
+      const target = { x: pos.x + delta.x, y: pos.y + delta.y };
+      const gate = this.crossedGate(pos, target, radius);
+      if (gate) {
+        const gateDef = GATES.find(def => def.id === gate.id);
+        if (gateDef && !canPass(VEHICLES[snap.vehicleId], gateDef, Math.abs(snap.state.speed))) {
+          const blockedX = pos.x <= gate.x ? gate.x - radius - 1 : gate.x + radius + 1;
+          adjustedDelta = { x: blockedX - pos.x, y: delta.y };
+          this.showGateHint(STRINGS[gate.hintKey], 1400);
+        }
+      }
+
+      const next = this.collision.moveAndSlide(pos, adjustedDelta, radius);
+      const actual = Math.hypot(next.x - pos.x, next.y - pos.y);
+      const intended = Math.hypot(adjustedDelta.x, adjustedDelta.y);
+      if (intended > 0.05 && actual < intended * 0.5) this.noteCollision();
+      return next;
+    };
+
     const vehicleId = (this.save.vehicle ?? 'cycle') as keyof typeof VEHICLES;
     this.vehicleIdx = this.vehicleOrder.indexOf(vehicleId);
     if (this.vehicleIdx < 0) this.vehicleIdx = 0;
+    const activeVehicleId = this.vehicleOrder[this.vehicleIdx]!;
+    const startPos = this.collision.nearestSafe(
+      { x: this.save.pos.x, y: this.save.pos.y },
+      VEHICLES[activeVehicleId].radius,
+    );
 
     this.simManager = new SimManager(
       { pos: startPos, vel: { x: 0, y: 0 }, heading: 0, speed: 0 },
-      vehicleId, terrainQuery, slide,
+      activeVehicleId,
+      this.terrainQuery,
+      slide,
     );
 
-    // ── Input ──────────────────────────────────────────────────────────────
     this.inputSvc = new InputService();
     this.inputSvc.keyboard = this.input.keyboard ?? null;
-    this.inputSvc.onSwapPress = () => this.cycleVehicle();
 
-    // ── Audio ──────────────────────────────────────────────────────────────
     this.audio = new AudioService(this, {
       masterVol: this.save.settings?.masterVol ?? 1,
-      musicVol:  this.save.settings?.musicVol  ?? 0.7,
-      sfxVol:    this.save.settings?.sfxVol    ?? 0.8,
+      musicVol: this.save.settings?.musicVol ?? 0.7,
+      sfxVol: this.save.settings?.sfxVol ?? 0.8,
     });
     this.audio.unlock();
 
-    // ── Camera ─────────────────────────────────────────────────────────────
     this.camService = new CameraService(this.cameras.main, { mapW: MAP_W, mapH: MAP_H });
 
-    // ── Visibility ─────────────────────────────────────────────────────────
     this.visibility = new VisibilityService(this, this.audio, {
-      onPause:  () => this.inputSvc.release(),
+      onPause: () => {
+        this.inputSvc.release();
+        this.persistSave();
+      },
     });
 
-    // ── Draw terrain ───────────────────────────────────────────────────────
     this.drawTerrainGrid();
+    this.drawGates();
     this.drawObstacles();
 
-    // ── Rider rect ─────────────────────────────────────────────────────────
-    const col = VEHICLE_COLOURS[vehicleId] ?? 0xffffff;
+    const col = VEHICLE_COLOURS[activeVehicleId] ?? 0xffffff;
     this.riderRect = this.add.rectangle(startPos.x, startPos.y, 10, 10, col);
     this.riderRect.setDepth(10);
 
-    // ── Recover & gate hint prompts ────────────────────────────────────────
-    this.recoverPromptText = this.add.text(
-      LOGICAL_W / 2, LOGICAL_H - 20, '',
-      { fontSize: '7px', color: '#ffffff', fontFamily: 'monospace',
-        backgroundColor: '#000000cc', padding: { x: 4, y: 2 } },
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(100).setVisible(false);
+    this.recoverPromptBg = this.add.rectangle(LOGICAL_W / 2, LOGICAL_H - 22, 104, 12, 0x000000, 0.8)
+      .setOrigin(0.5).setScrollFactor(0).setDepth(99).setVisible(false);
+    this.recoverPromptText = addPixelText(this, LOGICAL_W / 2, LOGICAL_H - 20, '', 8, '#ffffff')
+      .setOrigin(0.5).setScrollFactor(0).setDepth(100).setVisible(false);
 
-    this.gateHintText = this.add.text(
-      LOGICAL_W / 2, 18, '',
-      { fontSize: '6px', color: '#f0c040', fontFamily: 'monospace',
-        backgroundColor: '#000000cc', padding: { x: 4, y: 2 } },
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(100).setVisible(false);
+    this.gateHintBg = this.add.rectangle(LOGICAL_W / 2, 18, 216, 12, 0x000000, 0.8)
+      .setOrigin(0.5).setScrollFactor(0).setDepth(99).setVisible(false);
+    this.gateHintText = addPixelText(this, LOGICAL_W / 2, 18, '', 8, '#f0c040')
+      .setOrigin(0.5).setScrollFactor(0).setDepth(100).setVisible(false);
 
-    // ── Overlay scenes ─────────────────────────────────────────────────────
+    this.createSwapRadial();
+
     this.scene.launch('Debug', { simManager: this.simManager, inputSvc: this.inputSvc });
     if (import.meta.env.DEV) {
       this.scene.launch('Tuning', { simManager: this.simManager });
     }
 
-    // ── Pause / Garage / Journal hotkeys ───────────────────────────────────
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ESC)?.on('down', () => this.openOverlay('Pause'));
-    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.P)?.on('down',   () => this.openOverlay('Pause'));
-    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.G)?.on('down',   () => this.openOverlay('Garage'));
-    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.J)?.on('down',   () => this.openOverlay('Journal'));
-    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.M)?.on('down',   () => this.openOverlay('Journal'));
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.P)?.on('down', () => this.openOverlay('Pause'));
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.G)?.on('down', () => this.openOverlay('Garage'));
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.J)?.on('down', () => this.openOverlay('Journal'));
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.M)?.on('down', () => this.openOverlay('Journal'));
 
-    // ── Minimal HUD ────────────────────────────────────────────────────────
-    this.add.text(4, 4, STRINGS.HUD_REGION_HOSAHALLI, {
-      fontSize: '7px', color: '#ffffff', fontFamily: 'monospace',
-      backgroundColor: '#00000080', padding: { x: 2, y: 1 },
-    }).setScrollFactor(0).setDepth(50);
+    this.add.rectangle(2, 2, 72, 12, 0x000000, 0.5).setOrigin(0, 0).setScrollFactor(0).setDepth(49);
+    addPixelText(this, 4, 4, STRINGS.HUD_REGION_HOSAHALLI, 8, '#ffffff').setScrollFactor(0).setDepth(50);
+    addPixelText(this, 4, LOGICAL_H - 10, STRINGS.HUD_M1_CONTROLS_HINT, 5, '#888888')
+      .setScrollFactor(0).setDepth(50);
 
-    this.add.text(4, LOGICAL_H - 10,
-      STRINGS.HUD_M1_CONTROLS_HINT, {
-      fontSize: '5px', color: '#888888', fontFamily: 'monospace',
-    }).setScrollFactor(0).setDepth(50);
+    window.addEventListener('pagehide', this.persistSave);
+    this.events.once('shutdown', this.shutdown, this);
   }
 
   override update(_time: number, deltaMs: number): void {
     const actionState = this.inputSvc.snapshot();
 
-    this.simManager.tick(deltaMs, actionState);
+    this.hitStopMs = Math.max(0, this.hitStopMs - deltaMs);
+    const radialActive = this.updateSwapRadial(actionState, deltaMs);
+    if (this.swapTimerMs > 0) {
+      this.swapTimerMs -= deltaMs;
+      if (this.swapTimerMs <= 0) this.finishSwap();
+    }
+
+    if (!radialActive && this.swapTimerMs <= 0 && this.hitStopMs <= 0) {
+      this.simManager.tick(deltaMs, actionState);
+    }
     const snap: SimSnapshot = this.simManager.snapshot();
 
-    // ── Recovery ───────────────────────────────────────────────────────────
     if (snap.showRecoverPrompt) {
-      this.recoverPromptText.setText(STRINGS.HUD_RECOVER_PROMPT).setVisible(true);
+      this.recoverPromptText.setText(pixelTextValue(STRINGS.HUD_RECOVER_PROMPT));
+      this.recoverPromptText.setVisible(true);
+      this.recoverPromptBg.setVisible(true);
       if (actionState.recover) {
         this.recoverHeld += deltaMs;
         if (this.recoverHeld >= 500) {
@@ -198,111 +279,380 @@ export class WorldScene extends Phaser.Scene {
           );
           this.recoverHeld = 0;
           this.recoverPromptText.setVisible(false);
+          this.recoverPromptBg.setVisible(false);
         }
       } else {
         this.recoverHeld = 0;
       }
     } else {
       this.recoverPromptText.setVisible(false);
+      this.recoverPromptBg.setVisible(false);
       this.recoverHeld = 0;
     }
 
-    // ── Rider position & rotation ──────────────────────────────────────────
     const rp = this.simManager.renderPos(0);
     this.riderRect.setPosition(Math.round(rp.x), Math.round(rp.y));
     this.riderRect.setRotation(snap.state.heading);
 
-    // ── Gate sign feedback (slope-2 strip) ─────────────────────────────────
-    const col = Math.floor(rp.x / TILE_PX);
-    const row = Math.floor(rp.y / TILE_PX);
-    const slope = getSlopeAt(col, row);
-    if (slope.rating > snap.vehicleDef.climb) {
-      this.gateHintText.setText(fmt('GATE_SIGN_SLOPE', { min: slope.rating })).setVisible(true);
+    if (this.gateHintMs > 0) {
+      this.gateHintMs -= deltaMs;
+      this.gateHintBg.setVisible(true);
+      this.gateHintText.setVisible(true);
     } else {
-      this.gateHintText.setVisible(false);
+      const col = Math.floor(rp.x / TILE_PX);
+      const row = Math.floor(rp.y / TILE_PX);
+      const slope = getSlopeAt(col, row);
+      if (slope.rating > snap.vehicleDef.climb) {
+        this.showGateHint(fmt('GATE_SIGN_SLOPE', { min: slope.rating }), 120);
+      } else {
+        this.gateHintBg.setVisible(false);
+        this.gateHintText.setVisible(false);
+      }
     }
 
-    // ── Camera ─────────────────────────────────────────────────────────────
     this.camService.update(
       rp.x, rp.y,
       snap.state.heading,
       snap.state.speed,
       snap.vehicleDef.maxSpeed,
     );
+
+    this.updateFeedback(actionState, snap, rp, deltaMs);
+    this.applyRoughShake(snap, rp);
+
+    this.autosaveMs += deltaMs;
+    if (this.autosaveMs >= 2000) {
+      this.autosaveMs = 0;
+      this.persistSave();
+    }
   }
 
-  // ── Private helpers ───────────────────────────────────────────────────────
+  private crossedGate(from: Vec2, to: Vec2, radius: number): GateDemo | null {
+    for (const demo of GATE_DEMOS) {
+      if (from.y < demo.y - demo.halfHeight - radius || from.y > demo.y + demo.halfHeight + radius) continue;
+      const crossedRight = from.x <= demo.x && to.x >= demo.x - radius;
+      const crossedLeft = from.x >= demo.x && to.x <= demo.x + radius;
+      if (crossedRight || crossedLeft) return demo;
+    }
+    return null;
+  }
+
+  private gateDefinition(id: string): GateDef | undefined {
+    return GATES.find(gate => gate.id === id);
+  }
+
+  private showGateHint(text: string, durationMs: number): void {
+    this.gateHintText.setText(pixelTextValue(text));
+    this.gateHintBg.setVisible(true);
+    this.gateHintText.setVisible(true);
+    this.gateHintMs = Math.max(this.gateHintMs, durationMs);
+  }
+
+  private noteCollision(): void {
+    if (this.reduceMotion()) return;
+    const now = this.time.now;
+    if (now - this.lastHitStopAt < 120) return;
+    this.lastHitStopAt = now;
+    this.hitStopMs = HIT_STOP_MS;
+  }
+
+  private updateFeedback(
+    actionState: ReturnType<InputService['snapshot']>,
+    snap: SimSnapshot,
+    pos: Vec2,
+    deltaMs: number,
+  ): void {
+    this.dustCooldownMs = Math.max(0, this.dustCooldownMs - deltaMs);
+    this.skidCooldownMs = Math.max(0, this.skidCooldownMs - deltaMs);
+
+    if (!this.reduceMotion()) {
+      const speedDelta = snap.state.speed - this.previousSpeed;
+      const rear = {
+        x: pos.x - Math.cos(snap.state.heading) * 4,
+        y: pos.y - Math.sin(snap.state.heading) * 4,
+      };
+      if (actionState.dir && speedDelta > 8 && snap.state.speed > 8 && this.dustCooldownMs <= 0) {
+        this.spawnDust(rear, snap.state.heading, 2);
+        this.dustCooldownMs = 110;
+      }
+      if (actionState.brake && this.previousSpeed > 30 && speedDelta < -8 && this.dustCooldownMs <= 0) {
+        this.spawnDust(rear, snap.state.heading, 3);
+        this.dustCooldownMs = 110;
+      }
+      if (actionState.brake && snap.state.speed > 20 && this.skidCooldownMs <= 0) {
+        this.spawnSkid(rear, snap.state.heading);
+        this.skidCooldownMs = 60;
+      }
+    }
+    this.previousSpeed = snap.state.speed;
+  }
+
+  private spawnDust(pos: Vec2, heading: number, count: number): void {
+    const terrainId = getTerrainIdAt(pos);
+    const colour = terrainId === 'sand' ? 0xd4b464 : terrainId === 'mud' ? 0x5a4030 : 0x8b6914;
+    for (let i = 0; i < count; i++) {
+      const x = Math.round(pos.x - Math.cos(heading) * i);
+      const y = Math.round(pos.y - Math.sin(heading) * i);
+      const puff = this.add.rectangle(x, y, 1, 1, colour, 0.8).setDepth(8);
+      this.tweens.add({
+        targets: puff,
+        x: x + Math.round((Math.random() * 2 - 1) * 3),
+        y: y - 2 - Math.round(Math.random() * 3),
+        alpha: 0,
+        duration: 260 + Math.round(Math.random() * 120),
+        onComplete: () => puff.destroy(),
+      });
+    }
+  }
+
+  private spawnSkid(pos: Vec2, heading: number): void {
+    const mark = this.add.rectangle(Math.round(pos.x), Math.round(pos.y), 2, 1, 0x1a1410, 0.55)
+      .setRotation(heading).setDepth(1);
+    this.skidMarks.push(mark);
+    this.tweens.add({
+      targets: mark,
+      alpha: 0,
+      delay: 4000,
+      duration: 500,
+      onComplete: () => {
+        const idx = this.skidMarks.indexOf(mark);
+        if (idx >= 0) this.skidMarks.splice(idx, 1);
+        mark.destroy();
+      },
+    });
+    while (this.skidMarks.length > 40) {
+      this.skidMarks.shift()?.destroy();
+    }
+  }
+
+  private applyRoughShake(snap: SimSnapshot, pos: Vec2): void {
+    if (this.reduceMotion() || snap.state.speed <= 0) return;
+    const terrainId = getTerrainIdAt(pos);
+    if (terrainId === 'paved') return;
+    const speedFactor = Math.min(snap.state.speed / Math.max(snap.vehicleDef.maxSpeed, 1), 1);
+    const amplitude = (1 - snap.vehicleDef.stability) * speedFactor;
+    this.cameras.main.scrollX += Math.round((Math.random() * 2 - 1) * amplitude);
+    this.cameras.main.scrollY += Math.round((Math.random() * 2 - 1) * amplitude);
+  }
+
+  private reduceMotion(): boolean {
+    return this.save.settings.reduceMotion;
+  }
+
+  private createSwapRadial(): void {
+    const cx = LOGICAL_W / 2;
+    const cy = LOGICAL_H / 2;
+    const positions = [
+      { x: cx - 40, y: cy },
+      { x: cx, y: cy - 24 },
+      { x: cx + 40, y: cy },
+      { x: cx, y: cy + 24 },
+    ];
+    positions.forEach((point, idx) => {
+      const id = this.vehicleOrder[idx]!;
+      const bg = this.add.circle(point.x, point.y, 6, VEHICLE_COLOURS[id] ?? 0xffffff, 0.6)
+        .setStrokeStyle(1, 0xffffff)
+        .setScrollFactor(0)
+        .setDepth(300)
+        .setVisible(false);
+      const label = addPixelText(this, point.x, point.y - 4, VEHICLES[id].name.slice(0, 2).toUpperCase(), 5, '#ffffff')
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setDepth(301)
+        .setVisible(false);
+      this.radialItems.push({ bg, label });
+    });
+  }
+
+  private setSwapRadialVisible(visible: boolean): void {
+    for (const item of this.radialItems) {
+      item.bg.setVisible(visible);
+      item.label.setVisible(visible);
+    }
+    if (visible) this.highlightSwapRadial();
+  }
+
+  private highlightSwapRadial(): void {
+    this.radialItems.forEach((item, idx) => {
+      const selected = idx === this.radialCursor;
+      item.bg.setStrokeStyle(selected ? 2 : 1, selected ? 0xf0c040 : 0xffffff);
+      item.bg.setAlpha(selected ? 1 : 0.55);
+    });
+  }
+
+  private updateSwapRadial(actionState: ReturnType<InputService['snapshot']>, deltaMs: number): boolean {
+    if (this.swapTimerMs > 0) {
+      this.radialPrevDown = actionState.swapVehicle;
+      return false;
+    }
+
+    const down = actionState.swapVehicle;
+    if (down && !this.radialPrevDown) {
+      this.radialHoldMs = 0;
+      this.radialOpen = false;
+      this.radialCursor = this.vehicleIdx;
+    }
+
+    if (down) {
+      this.radialHoldMs += deltaMs;
+      if (!this.radialOpen && this.radialHoldMs >= SWAP_HOLD_MS) {
+        this.radialOpen = true;
+        this.radialCursor = this.vehicleIdx;
+        this.setSwapRadialVisible(true);
+      }
+      if (this.radialOpen && actionState.dir) {
+        const dx = (actionState.right ? 1 : 0) - (actionState.left ? 1 : 0);
+        const dy = (actionState.down ? 1 : 0) - (actionState.up ? 1 : 0);
+        if (Math.abs(dx) > Math.abs(dy)) {
+          this.radialCursor = dx > 0 ? 2 : 0;
+        } else if (dy !== 0) {
+          this.radialCursor = dy > 0 ? 3 : 1;
+        }
+        this.highlightSwapRadial();
+      }
+    }
+
+    if (!down && this.radialPrevDown) {
+      if (this.radialOpen && this.radialCursor !== this.vehicleIdx) {
+        this.beginSwap(this.radialCursor);
+      }
+      this.radialOpen = false;
+      this.radialHoldMs = 0;
+      this.setSwapRadialVisible(false);
+    }
+
+    this.radialPrevDown = down;
+    return this.radialOpen;
+  }
+
+  private beginSwap(targetIdx: number): void {
+    const id = this.vehicleOrder[targetIdx]!;
+    const pos = this.simManager.snapshot().state.pos;
+    if (!this.canSwapTo(id, pos)) {
+      this.showToast(STRINGS.HUD_SWAP_UNSAFE, '#f07020');
+      return;
+    }
+    this.pendingVehicleIdx = targetIdx;
+    this.swapTimerMs = SWAP_DURATION_MS;
+  }
+
+  private finishSwap(): void {
+    if (this.pendingVehicleIdx < 0) return;
+    this.vehicleIdx = this.pendingVehicleIdx;
+    this.pendingVehicleIdx = -1;
+    const id = this.vehicleOrder[this.vehicleIdx]!;
+    this.simManager.swapVehicle(id);
+    this.riderRect.setFillStyle(VEHICLE_COLOURS[id] ?? 0xffffff);
+    this.showToast(`${VEHICLES[id].name} "${VEHICLES[id].nickname}"`, '#f0c040');
+    this.persistSave();
+  }
+
+  private canSwapTo(id: keyof typeof VEHICLES, pos: Vec2): boolean {
+    const def = VEHICLES[id];
+    const safe = this.collision.nearestSafe(pos, def.radius);
+    if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 0.5) return false;
+
+    const terrain = this.terrainQuery(pos);
+    if (terrain && terrain.slopeRating > def.climb) return false;
+    const terrainId = terrain?.def.id ?? 'paved';
+    if ((terrainId === 'mud' || terrainId === 'sand') && (def.terrainSpeed[terrainId] ?? 1) < 0.5) return false;
+
+    const gate = GATE_DEMOS.find(demo =>
+      Math.abs(pos.x - demo.x) <= def.radius + 2 &&
+      Math.abs(pos.y - demo.y) <= demo.halfHeight,
+    );
+    if (gate) {
+      const gateDef = this.gateDefinition(gate.id);
+      if (gateDef && !canPass(def, gateDef, Math.abs(this.simManager.snapshot().state.speed))) return false;
+    }
+    return true;
+  }
+
+  private showToast(text: string, color: string): void {
+    const x = LOGICAL_W / 2;
+    const y = LOGICAL_H / 2 - 20;
+    const bg = this.add.rectangle(x, y, 176, 14, 0x000000, 0.6)
+      .setOrigin(0.5).setScrollFactor(0).setDepth(199);
+    const toast = addPixelText(this, x, y, text, 8, color)
+      .setOrigin(0.5).setScrollFactor(0).setDepth(200);
+    this.tweens.add({
+      targets: [bg, toast],
+      alpha: 0,
+      delay: 1200,
+      duration: 400,
+      onComplete: () => {
+        bg.destroy();
+        toast.destroy();
+      },
+    });
+  }
 
   private buildCollisionGrid(): void {
     const cols = Math.ceil(MAP_W / CELL_PX);
     const rows = Math.ceil(MAP_H / CELL_PX);
     for (let c = 0; c < cols; c++) {
-      this.collision.setCell(c, 0,        true);
+      this.collision.setCell(c, 0, true);
       this.collision.setCell(c, rows - 1, true);
     }
     for (let r = 0; r < rows; r++) {
-      this.collision.setCell(0,        r, true);
+      this.collision.setCell(0, r, true);
       this.collision.setCell(cols - 1, r, true);
     }
-    // Obstacle block at tiles (10,10)–(12,12)
-    for (let c = 20; c < 24; c++)
-      for (let r = 20; r < 24; r++)
+    for (let c = 70; c < 74; c++)
+      for (let r = 50; r < 54; r++)
         this.collision.setCell(c, r, true);
   }
 
   private drawTerrainGrid(): void {
-    const TERRAIN_COLOURS: Record<TerrainId, number> = {
-      paved:  0x686868, dirt:  0x8b6914, trail: 0x5a7a2a,
-      gravel: 0x888888, grass: 0x3a7a20, sand:  0xd4b464, mud: 0x5a4030,
-    };
     for (let row = 0; row < MAP_ROWS; row++) {
       const id = getTerrainAtRow(row);
       this.add.rectangle(MAP_W / 2, row * TILE_PX + TILE_PX / 2, MAP_W, TILE_PX,
         TERRAIN_COLOURS[id]).setDepth(0);
     }
-    // Slope demo strip
     this.add.rectangle(31 * TILE_PX, 15 * TILE_PX, 3 * TILE_PX, 11 * TILE_PX, 0x2a3c50).setDepth(1);
-    this.add.text(31 * TILE_PX - 6, 10 * TILE_PX, fmt('HUD_SLOPE_SIGN', { rating: 2 }),
-      { fontSize: '5px', color: '#ffffff', fontFamily: 'monospace' }).setDepth(2);
+    addPixelText(this, 31 * TILE_PX - 6, 10 * TILE_PX, fmt('HUD_SLOPE_SIGN', { rating: 2 }), 5, '#ffffff')
+      .setDepth(2);
+  }
+
+  private drawGates(): void {
+    for (const demo of GATE_DEMOS) {
+      const gateDef = this.gateDefinition(demo.id);
+      this.add.rectangle(demo.x, demo.y, 2, demo.halfHeight * 2, demo.colour).setDepth(3);
+      this.add.rectangle(demo.x, demo.y - demo.halfHeight - 9, 104, 10, 0x000000, 0.75).setDepth(3);
+      const signText = gateDef?.hint ?? STRINGS[demo.hintKey];
+      addPixelText(this, demo.x, demo.y - demo.halfHeight - 8, signText, 5, '#ffffff')
+        .setOrigin(0.5, 0).setDepth(4);
+    }
   }
 
   private drawObstacles(): void {
-    this.add.rectangle(11 * TILE_PX, 11 * TILE_PX, 2 * TILE_PX, 2 * TILE_PX, 0x222222).setDepth(5);
-    this.add.rectangle(MAP_W / 2, 4,        MAP_W, 8, 0x111111).setDepth(5);
+    this.add.rectangle(35 * TILE_PX, 25 * TILE_PX, 2 * TILE_PX, 2 * TILE_PX, 0x222222).setDepth(5);
+    this.add.rectangle(MAP_W / 2, 4, MAP_W, 8, 0x111111).setDepth(5);
     this.add.rectangle(MAP_W / 2, MAP_H - 4, MAP_W, 8, 0x111111).setDepth(5);
-    this.add.rectangle(4,        MAP_H / 2, 8, MAP_H, 0x111111).setDepth(5);
+    this.add.rectangle(4, MAP_H / 2, 8, MAP_H, 0x111111).setDepth(5);
     this.add.rectangle(MAP_W - 4, MAP_H / 2, 8, MAP_H, 0x111111).setDepth(5);
-  }
-
-  private cycleVehicle(): void {
-    this.vehicleIdx = (this.vehicleIdx + 1) % this.vehicleOrder.length;
-    const id = this.vehicleOrder[this.vehicleIdx]!;
-    this.simManager.swapVehicle(id);
-    this.riderRect.setFillStyle(VEHICLE_COLOURS[id] ?? 0xffffff);
-    const def = VEHICLES[id];
-    const toast = this.add.text(LOGICAL_W / 2, LOGICAL_H / 2 - 20,
-      `${def.name} "${def.nickname}"`,
-      { fontSize: '8px', color: '#f0c040', fontFamily: 'monospace',
-        backgroundColor: '#00000099', padding: { x: 4, y: 2 } },
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(200);
-    this.tweens.add({ targets: toast, alpha: 0, delay: 1200, duration: 400,
-      onComplete: () => toast.destroy() });
   }
 
   private openOverlay(key: 'Pause' | 'Garage' | 'Journal'): void {
     if (this.scene.isActive(key)) return;
     this.inputSvc.release();
-    const snap = this.simManager.snapshot();
-    this.save.pos = { ...snap.state.pos };
-    this.save.vehicle = snap.vehicleId;
-    writeSave(this.save);
+    this.persistSave();
     this.scene.pause();
     this.scene.launch(key, { save: this.save });
   }
 
+  private persistSave = (): void => {
+    if (!this.simManager) return;
+    const snap = this.simManager.snapshot();
+    this.save.pos = { ...snap.state.pos };
+    this.save.vehicle = snap.vehicleId;
+    writeSave(this.save);
+  };
+
   shutdown(): void {
-    this.inputSvc.destroy();
-    this.visibility.destroy();
+    this.persistSave();
+    window.removeEventListener('pagehide', this.persistSave);
+    this.inputSvc?.destroy();
+    this.visibility?.destroy();
   }
 }
-

@@ -129,7 +129,7 @@ export type LoadResult =
   | { status: 'fresh'; reason: string }
   | { status: 'storage_blocked' };
 
-export function loadSave(build: string): LoadResult {
+export function loadSave(_build: string): LoadResult {
   let raw: string | null;
   try {
     raw = localStorage.getItem(KEY_SAVE);

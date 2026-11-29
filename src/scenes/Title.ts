@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { LOGICAL_W, LOGICAL_H } from '../main';
 import { eventBus, GameEvent } from '../core/EventBus';
 import { STRINGS } from '../content/strings';
+import { addPixelText } from '../platform/pixelFont';
 
 export class TitleScene extends Phaser.Scene {
   private audioUnlocked = false;
@@ -17,24 +18,11 @@ export class TitleScene extends Phaser.Scene {
     const cx = LOGICAL_W / 2;
     const cy = LOGICAL_H / 2;
 
-    // Title text — bitmap font will replace in M2
-    this.add.text(cx, cy - 24, STRINGS.TITLE_GAME_NAME, {
-      fontSize: '16px',
-      color: '#f0c040',
-      fontFamily: 'monospace',
-    }).setOrigin(0.5);
+    addPixelText(this, cx, cy - 24, STRINGS.TITLE_GAME_NAME, 16, '#f0c040').setOrigin(0.5);
 
-    this.add.text(cx, cy - 8, STRINGS.TITLE_SUBTITLE, {
-      fontSize: '8px',
-      color: '#a0c8a0',
-      fontFamily: 'monospace',
-    }).setOrigin(0.5);
+    addPixelText(this, cx, cy - 8, STRINGS.TITLE_SUBTITLE, 8, '#a0c8a0').setOrigin(0.5);
 
-    const prompt = this.add.text(cx, cy + 24, STRINGS.TITLE_PRESS_ANY_KEY, {
-      fontSize: '8px',
-      color: '#888888',
-      fontFamily: 'monospace',
-    }).setOrigin(0.5);
+    const prompt = addPixelText(this, cx, cy + 24, STRINGS.TITLE_PRESS_ANY_KEY, 8, '#888888').setOrigin(0.5);
 
     // Blink the prompt
     this.tweens.add({
@@ -45,12 +33,7 @@ export class TitleScene extends Phaser.Scene {
       repeat: -1,
     });
 
-    // Version watermark
-    this.add.text(LOGICAL_W - 2, LOGICAL_H - 2, 'v0.1-m1', {
-      fontSize: '6px',
-      color: '#444444',
-      fontFamily: 'monospace',
-    }).setOrigin(1, 1);
+    addPixelText(this, LOGICAL_W - 2, LOGICAL_H - 2, 'v0.1-m1', 6, '#444444').setOrigin(1, 1);
 
     // Any key / touch → unlock audio + go to World
     this.input.keyboard?.once('keydown', () => this.onStart());

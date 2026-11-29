@@ -11,6 +11,7 @@ import {
 } from '../core/upgrades';
 import type { SaveV1 } from '../platform/storage';
 import { writeSave } from '../platform/storage';
+import { addPixelText, pixelTextValue } from '../platform/pixelFont';
 
 const PARTS: Array<{ key: UpgradePart; labelKey: keyof typeof STRINGS }> = [
   { key: 'tires',      labelKey: 'GARAGE_PART_TIRES' },
@@ -23,8 +24,8 @@ export class GarageScene extends Phaser.Scene {
   private save!: SaveV1;
   private selectedVehicle: VehicleId = 'cycle';
   private cursor = 0; // 0..3 = parts, 4 = respec
-  private bodyText!: Phaser.GameObjects.Text;
-  private statusText!: Phaser.GameObjects.Text;
+  private bodyText!: Phaser.GameObjects.BitmapText;
+  private statusText!: Phaser.GameObjects.BitmapText;
 
   constructor() { super({ key: 'Garage' }); }
 
@@ -38,21 +39,14 @@ export class GarageScene extends Phaser.Scene {
     this.add.rectangle(LOGICAL_W / 2, LOGICAL_H / 2, LOGICAL_W - 24, LOGICAL_H - 20, 0x101820, 0.95)
       .setStrokeStyle(1, 0xf0c040);
 
-    this.add.text(20, 14, STRINGS.GARAGE_TITLE, {
-      fontSize: '9px', color: '#f0c040', fontFamily: 'monospace',
-    });
+    addPixelText(this, 20, 14, STRINGS.GARAGE_TITLE, 9, '#f0c040');
 
-    this.add.text(LOGICAL_W - 20, 14, STRINGS.GARAGE_CLOSE, {
-      fontSize: '6px', color: '#888888', fontFamily: 'monospace',
-    }).setOrigin(1, 0);
+    addPixelText(this, LOGICAL_W - 20, 14, STRINGS.GARAGE_CLOSE, 6, '#888888').setOrigin(1, 0);
 
-    this.bodyText = this.add.text(20, 30, '', {
-      fontSize: '6px', color: '#ffffff', fontFamily: 'monospace', lineSpacing: 3,
-    });
+    this.bodyText = addPixelText(this, 20, 30, '', 6, '#ffffff');
+    this.bodyText.lineSpacing = 3;
 
-    this.statusText = this.add.text(20, LOGICAL_H - 22, '', {
-      fontSize: '6px', color: '#80e080', fontFamily: 'monospace',
-    });
+    this.statusText = addPixelText(this, 20, LOGICAL_H - 22, '', 6, '#80e080');
 
     this.input.keyboard?.on('keydown-UP',    () => this.moveCursor(-1));
     this.input.keyboard?.on('keydown-DOWN',  () => this.moveCursor(1));
@@ -87,16 +81,16 @@ export class GarageScene extends Phaser.Scene {
         this.save.upgrades[this.selectedVehicle] = res.upgrade;
         this.save.credits = res.credits;
         writeSave(this.save);
-        this.statusText.setText(fmt('MISSION_REWARD_LABEL', { credits: this.save.credits }));
+        this.statusText.setText(pixelTextValue(fmt('MISSION_REWARD_LABEL', { credits: this.save.credits })));
       } else {
-        this.statusText.setText(res.reason);
+        this.statusText.setText(pixelTextValue(res.reason));
       }
     } else {
       const res = respecVehicle(this.selectedVehicle, upg, this.save.credits);
       this.save.upgrades[this.selectedVehicle] = res.upgrade;
       this.save.credits = res.credits;
       writeSave(this.save);
-      this.statusText.setText(`${STRINGS.GARAGE_RESPEC}: +${res.refunded}`);
+      this.statusText.setText(pixelTextValue(`${STRINGS.GARAGE_RESPEC}: +${res.refunded}`));
     }
     this.renderUI();
   }
@@ -124,7 +118,7 @@ export class GarageScene extends Phaser.Scene {
     lines.push('');
     lines.push(`${respecMarker} ${STRINGS.GARAGE_RESPEC}`);
 
-    this.bodyText.setText(lines);
+    this.bodyText.setText(pixelTextValue(lines));
   }
 
   private close(): void {

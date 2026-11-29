@@ -5,12 +5,13 @@ import Phaser from 'phaser';
 import { LOGICAL_W, LOGICAL_H } from '../main';
 import { STRINGS } from '../content/strings';
 import { exportSaveCode, importSaveCode, writeSave, type SaveV1 } from '../platform/storage';
+import { addPixelText, pixelTextValue } from '../platform/pixelFont';
 
 export class PauseScene extends Phaser.Scene {
   private save!: SaveV1;
   private cursor = 0;
-  private menuText!: Phaser.GameObjects.Text;
-  private infoText!: Phaser.GameObjects.Text;
+  private menuText!: Phaser.GameObjects.BitmapText;
+  private infoText!: Phaser.GameObjects.BitmapText;
 
   constructor() { super({ key: 'Pause' }); }
 
@@ -23,17 +24,12 @@ export class PauseScene extends Phaser.Scene {
     this.add.rectangle(LOGICAL_W / 2, LOGICAL_H / 2, LOGICAL_W - 48, LOGICAL_H - 28, 0x101018, 0.95)
       .setStrokeStyle(1, 0xa0c8a0);
 
-    this.add.text(LOGICAL_W / 2, 22, STRINGS.PAUSE_TITLE, {
-      fontSize: '9px', color: '#f0c040', fontFamily: 'monospace',
-    }).setOrigin(0.5);
+    addPixelText(this, LOGICAL_W / 2, 22, STRINGS.PAUSE_TITLE, 9, '#f0c040').setOrigin(0.5);
 
-    this.menuText = this.add.text(36, 40, '', {
-      fontSize: '6px', color: '#ffffff', fontFamily: 'monospace', lineSpacing: 4,
-    });
+    this.menuText = addPixelText(this, 36, 40, '', 6, '#ffffff');
+    this.menuText.lineSpacing = 4;
 
-    this.infoText = this.add.text(36, LOGICAL_H - 26, '', {
-      fontSize: '5px', color: '#a0c8a0', fontFamily: 'monospace',
-    });
+    this.infoText = addPixelText(this, 36, LOGICAL_H - 26, '', 5, '#a0c8a0');
 
     this.input.keyboard?.on('keydown-UP',    () => { this.cursor = (this.cursor + 4) % 5; this.renderMenu(); });
     this.input.keyboard?.on('keydown-DOWN',  () => { this.cursor = (this.cursor + 1) % 5; this.renderMenu(); });
@@ -53,7 +49,7 @@ export class PauseScene extends Phaser.Scene {
       STRINGS.PAUSE_IMPORT_SAVE,
       STRINGS.PAUSE_QUIT_TITLE,
     ];
-    this.menuText.setText(items.map((label, i) => `${i === this.cursor ? '>' : ' '} ${label}`));
+    this.menuText.setText(pixelTextValue(items.map((label, i) => `${i === this.cursor ? '>' : ' '} ${label}`)));
   }
 
   private async activate(): Promise<void> {
@@ -71,9 +67,9 @@ export class PauseScene extends Phaser.Scene {
       const code = exportSaveCode(this.save);
       try {
         await navigator.clipboard.writeText(code);
-        this.infoText.setText(`${STRINGS.SAVE_EXPORT_TITLE} (${code.length} chars copied)`);
+        this.infoText.setText(pixelTextValue(`${STRINGS.SAVE_EXPORT_TITLE} (${code.length} chars copied)`));
       } catch {
-        this.infoText.setText(code.slice(0, 42) + '...');
+        this.infoText.setText(pixelTextValue(code.slice(0, 42) + '...'));
       }
       return;
     }
@@ -84,9 +80,9 @@ export class PauseScene extends Phaser.Scene {
       if (res.ok) {
         this.save = res.save;
         writeSave(this.save);
-        this.infoText.setText(STRINGS.SAVE_IMPORT_TITLE);
+        this.infoText.setText(pixelTextValue(STRINGS.SAVE_IMPORT_TITLE));
       } else {
-        this.infoText.setText(STRINGS.SAVE_IMPORT_ERROR);
+        this.infoText.setText(pixelTextValue(STRINGS.SAVE_IMPORT_ERROR));
       }
       return;
     }

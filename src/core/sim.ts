@@ -2,7 +2,7 @@
 // Lives in src/core/ — ZERO Phaser or DOM imports.
 // Tracks the accumulator, stuck-recovery timer, and exposes the last simulated state.
 
-import { stepVehicle, makeSimLoop, SIM_DT, type SimState, type Vec2, type TerrainQuery, type MoveAndSlide } from './vehicle';
+import { stepVehicle, SIM_DT, type SimState, type Vec2, type TerrainQuery, type MoveAndSlide } from './vehicle';
 import type { VehicleId } from '../content/vehicles';
 import { VEHICLES, type VehicleDef } from '../content/vehicles';
 

@@ -10,9 +10,12 @@
 | Vitest | vitest.dev | MIT | (c) 2021–present VoidZero Inc. | 2026-11-29 |
 | Tweakpane | cocopon.github.io/tweakpane | MIT | (c) Hiroki Kokubun | 2026-11-29 |
 | Playwright | playwright.dev | Apache 2.0 | (c) Microsoft Corp. | 2026-11-29 |
+| BIKExplore 8x8 Pixel Font | Generated in-repo (`src/platform/pixelFont.ts`) | CC0-1.0 (original work dedicated to public domain) | Generated for BIKExplore | 2026-11-29 |
+| reference-1-screens.png | `assets/reference/` — **REFERENCE ONLY, NOT SHIPPED** | AI-generated concept art, origin unknown / no known licence | Do not import from src/ or place in public/. For mood/palette guidance only. | 2026-11-29 |
+| reference-2-screens.png | `assets/reference/` — **REFERENCE ONLY, NOT SHIPPED** | AI-generated concept art, origin unknown / no known licence | Do not import from src/ or place in public/. For mood/palette guidance only. | 2026-11-29 |
 
 ## Pending — record before adding
-- [ ] Bitmap pixel font (choose CC0 or OFL)
+- [x] Bitmap pixel font (choose CC0 or OFL)
 - [ ] Background music (BeepBox/LMMS export — confirm licence)
 - [ ] SFX (sfxr/jsfxr — confirm licence; generated sounds are typically CC0)
 - [ ] Tileset filler packs (check each pack individually; must be CC0 or compatible)

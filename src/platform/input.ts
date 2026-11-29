@@ -43,8 +43,11 @@ const DEFAULT_KEYS: Record<ActionName, string[]> = {
   recover:      ['KeyR'],
 };
 
+const BUFFERED_CODES = new Set(['Space', 'KeyE', 'KeyR', 'KeyQ']);
+
 export class InputService {
   private held     = new Set<string>();
+  private buffered = new Set<string>();
   private bindings: Record<ActionName, string[]>;
   private swapWasDown = false;
 
@@ -54,9 +57,14 @@ export class InputService {
   /** Called once per frame when swapVehicle is newly pressed (edge-trigger). */
   onSwapPress: (() => void) | null = null;
 
-  private onKeyDown = (e: KeyboardEvent): void => { this.held.add(e.code); };
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (!e.repeat && !this.held.has(e.code) && BUFFERED_CODES.has(e.code)) {
+      this.buffered.add(e.code);
+    }
+    this.held.add(e.code);
+  };
   private onKeyUp   = (e: KeyboardEvent): void => { this.held.delete(e.code); };
-  private onBlur    = (): void => { this.held.clear(); };
+  private onBlur    = (): void => { this.held.clear(); this.buffered.clear(); };
 
   constructor(bindings = DEFAULT_KEYS) {
     this.bindings = { ...bindings };
@@ -68,14 +76,16 @@ export class InputService {
 
   destroy(): void {
     window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup',   this.onKeyUp);
+    window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur',    this.onBlur);
     this.held.clear();
+    this.buffered.clear();
   }
 
   snapshot(): ActionState {
     const isDown = (action: ActionName): boolean =>
-      this.bindings[action].some(k => this.held.has(k));
+      this.bindings[action].some(k => this.held.has(k) || this.buffered.has(k));
+
 
     const u = isDown('up'),    d = isDown('down');
     const l = isDown('left'),  r = isDown('right');
@@ -85,20 +95,22 @@ export class InputService {
     let dir: { x: number; y: number } | null = null;
     if (len > 0) { dx /= len; dy /= len; dir = { x: dx, y: dy }; }
 
-    // Edge-trigger for swap
+    const brake = isDown('brake');
+    const interact = isDown('interact');
     const swapNow = isDown('swapVehicle');
+    const map = isDown('map');
+    const pause = isDown('pause');
+    const quickRestart = isDown('quickRestart');
+    const recover = isDown('recover');
+
     if (swapNow && !this.swapWasDown) this.onSwapPress?.();
     this.swapWasDown = swapNow;
+    this.buffered.clear();
 
     return {
       up: u, down: d, left: l, right: r,
-      brake: isDown('brake'),
-      interact: isDown('interact'),
-      swapVehicle: swapNow,
-      map: isDown('map'),
-      pause: isDown('pause'),
-      quickRestart: isDown('quickRestart'),
-      recover: isDown('recover'),
+      brake, interact, swapVehicle: swapNow,
+      map, pause, quickRestart, recover,
       dir,
     };
   }
@@ -109,6 +121,7 @@ export class InputService {
 
   release(): void {
     this.held.clear();
+    this.buffered.clear();
     this.swapWasDown = false;
   }
 }

@@ -1,0 +1,53 @@
+{
+  "name": "BIKExplore Master Palette",
+  "version": "1.0.0",
+  "description": "32-colour base palette for BIKExplore. See docs/ART_DIRECTION.md section b.",
+  "colours": [
+    { "index": 0,  "name": "Void",            "hex": "#060c1c", "usage": "HUD bg, shadow fringe" },
+    { "index": 1,  "name": "Road Dark",        "hex": "#1a1a2e", "usage": "Paved road, track" },
+    { "index": 2,  "name": "Road Mid",         "hex": "#2c2c3e", "usage": "Road centre, asphalt" },
+    { "index": 3,  "name": "Road Light",       "hex": "#404058", "usage": "Road marking base" },
+    { "index": 4,  "name": "Road Mark White",  "hex": "#e8e8e8", "usage": "Road markings" },
+    { "index": 5,  "name": "Road Mark Yellow", "hex": "#f0d040", "usage": "Centre-line dashes" },
+    { "index": 6,  "name": "Dirt Dark",        "hex": "#6b4a2a", "usage": "Dirt/mud shadows" },
+    { "index": 7,  "name": "Dirt Mid",         "hex": "#9c7040", "usage": "Dirt path base" },
+    { "index": 8,  "name": "Dirt Light",       "hex": "#c4974a", "usage": "Dirt highlight, sand" },
+    { "index": 9,  "name": "Sand Light",       "hex": "#deb87a", "usage": "Sand / desert fill" },
+    { "index": 10, "name": "Grass Dark",       "hex": "#2d5e1e", "usage": "Grass shadow, forest floor" },
+    { "index": 11, "name": "Grass Mid",        "hex": "#4a8c3a", "usage": "Grass base tile" },
+    { "index": 12, "name": "Grass Light",      "hex": "#6ab850", "usage": "Grass highlight" },
+    { "index": 13, "name": "Forest Dark",      "hex": "#1e4a1e", "usage": "Pine/tree trunk" },
+    { "index": 14, "name": "Forest Mid",       "hex": "#2d7a2d", "usage": "Tree canopy" },
+    { "index": 15, "name": "Forest Light",     "hex": "#5aaa3a", "usage": "Tree highlight" },
+    { "index": 16, "name": "Water Dark",       "hex": "#1a3a6a", "usage": "River/lake depth" },
+    { "index": 17, "name": "Water Mid",        "hex": "#2a5fa5", "usage": "Water base" },
+    { "index": 18, "name": "Water Light",      "hex": "#5a9fd4", "usage": "Water surface glint" },
+    { "index": 19, "name": "Sky Dusk",         "hex": "#4a6fa5", "usage": "Sky tile, ambient" },
+    { "index": 20, "name": "Sky Light",        "hex": "#8ab4d4", "usage": "Sky horizon" },
+    { "index": 21, "name": "Rock Dark",        "hex": "#4a3028", "usage": "Mountain/cliff shadow" },
+    { "index": 22, "name": "Rock Mid",         "hex": "#7a5040", "usage": "Rock face" },
+    { "index": 23, "name": "Rock Warm",        "hex": "#c46040", "usage": "Desert rock, terracotta" },
+    { "index": 24, "name": "Snow White",       "hex": "#e8f0f8", "usage": "Snow fill" },
+    { "index": 25, "name": "Snow Shadow",      "hex": "#a0b8d0", "usage": "Snow depression" },
+    { "index": 26, "name": "UI Navy",          "hex": "#0e1428", "usage": "9-slice panel bg" },
+    { "index": 27, "name": "UI Border Gold",   "hex": "#f0c040", "usage": "Panel border, coin" },
+    { "index": 28, "name": "UI Border Light",  "hex": "#c8d8e8", "usage": "Secondary border" },
+    { "index": 29, "name": "Coin Gold",        "hex": "#f5c842", "usage": "Coin icon fill" },
+    { "index": 30, "name": "Coin Shadow",      "hex": "#c89820", "usage": "Coin icon shadow" },
+    { "index": 31, "name": "Accent Red",       "hex": "#c83030", "usage": "Speed dial peak, alert" }
+  ],
+  "biomeShifts": {
+    "forest": {
+      "note": "Base palette unchanged. Rain-gloss overlay: index 18 on road tiles."
+    },
+    "snow": {
+      "grassOverride": { "10": "#808090", "11": "#a0b8d0", "12": "#e8f0f8" },
+      "skyOverride": "#2a4080",
+      "dirtOverride": "#808090"
+    },
+    "desert": {
+      "grassOverride": { "10": "#c46040", "11": "#deb87a", "12": "#e8c880" },
+      "skyOverride": "#c8a060"
+    }
+  }
+}
