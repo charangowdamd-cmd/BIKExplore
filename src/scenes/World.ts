@@ -16,6 +16,7 @@ import type { Vec2 } from '../core/vehicle';
 import type { SimSnapshot } from '../core/sim';
 import { loadSave, newSave, writeSave, type SaveV1 } from '../platform/storage';
 import { addPixelText, pixelTextValue } from '../platform/pixelFont';
+import { generateAll, TERRAIN_TILE_KEY, VEHICLE_SPRITE_KEY } from './TextureGen';
 
 const TILE_PX = 16;
 const CELL_PX = 8;
@@ -28,20 +29,10 @@ const SWAP_DURATION_MS = 600;
 const HIT_STOP_MS = 80;
 
 const VEHICLE_COLOURS: Record<string, number> = {
-  cycle: 0x60c8f0,
-  moped: 0xf0e060,
-  bike: 0xf07020,
+  cycle:     0x60c8f0,
+  moped:     0xf0e060,
+  bike:      0xf07020,
   adventure: 0x50d060,
-};
-
-const TERRAIN_COLOURS: Record<TerrainId, number> = {
-  paved: 0x686868,
-  dirt: 0x8b6914,
-  trail: 0x5a7a2a,
-  gravel: 0x888888,
-  grass: 0x3a7a20,
-  sand: 0xd4b464,
-  mud: 0x5a4030,
 };
 
 interface GateDemo {
@@ -100,7 +91,8 @@ export class WorldScene extends Phaser.Scene {
   private audio!: AudioService;
   private terrainQuery!: TerrainQuery;
 
-  private riderRect!: Phaser.GameObjects.Rectangle;
+  private riderSprite!: Phaser.GameObjects.Image;
+  private riderRect!: Phaser.GameObjects.Rectangle; // kept as invisible hit-flash rect
   private save!: SaveV1;
   private recoverHeld = 0;
   private recoverPromptText!: Phaser.GameObjects.BitmapText;
@@ -211,13 +203,24 @@ export class WorldScene extends Phaser.Scene {
       },
     });
 
+    // Generate pixel-art textures before drawing the world
+    generateAll(this);
+
+    this.drawSky();
     this.drawTerrainGrid();
     this.drawGates();
     this.drawObstacles();
+    this.drawProps();
 
+    // Invisible hit-flash rect (zero alpha) — position tracking only
     const col = VEHICLE_COLOURS[activeVehicleId] ?? 0xffffff;
-    this.riderRect = this.add.rectangle(startPos.x, startPos.y, 10, 10, col);
+    this.riderRect = this.add.rectangle(startPos.x, startPos.y, 10, 10, col, 0);
     this.riderRect.setDepth(10);
+
+    // Vehicle sprite
+    const sprKey = VEHICLE_SPRITE_KEY[activeVehicleId] ?? 'vehicle_cycle';
+    this.riderSprite = this.add.image(startPos.x, startPos.y, sprKey)
+      .setOrigin(0.5).setDepth(11);
 
     this.recoverPromptBg = this.add.rectangle(LOGICAL_W / 2, LOGICAL_H - 22, 104, 12, 0x000000, 0.8)
       .setOrigin(0.5).setScrollFactor(0).setDepth(99).setVisible(false);
@@ -298,6 +301,8 @@ export class WorldScene extends Phaser.Scene {
     const rp = this.simManager.renderPos(0);
     this.riderRect.setPosition(Math.round(rp.x), Math.round(rp.y));
     this.riderRect.setRotation(snap.state.heading);
+    this.riderSprite.setPosition(Math.round(rp.x), Math.round(rp.y));
+    this.riderSprite.setRotation(snap.state.heading);
 
     if (this.gateHintMs > 0) {
       this.gateHintMs -= deltaMs;
@@ -553,6 +558,8 @@ export class WorldScene extends Phaser.Scene {
     const id = this.vehicleOrder[this.vehicleIdx]!;
     this.simManager.swapVehicle(id);
     this.riderRect.setFillStyle(VEHICLE_COLOURS[id] ?? 0xffffff);
+    const sprKey = VEHICLE_SPRITE_KEY[id] ?? 'vehicle_cycle';
+    this.riderSprite.setTexture(sprKey);
     this.showToast(`${VEHICLES[id].name} "${VEHICLES[id].nickname}"`, '#f0c040');
     this.persistSave();
   }
@@ -613,12 +620,39 @@ export class WorldScene extends Phaser.Scene {
         this.collision.setCell(c, r, true);
   }
 
+  private drawSky(): void {
+    // Tiled sky strip behind the whole map
+    const skyImg = this.add.tileSprite(MAP_W / 2, -32, MAP_W, 64, 'prop_sky')
+      .setDepth(-2).setOrigin(0.5, 0);
+    // mountains silhouette on horizon
+    for (let i = 0; i < 7; i++) {
+      this.add.image(i * 80 + 40, -10, 'prop_mountain')
+        .setDepth(-1).setOrigin(0.5, 1).setAlpha(0.65);
+    }
+    // clouds (parallax slower than map)
+    for (let i = 0; i < 5; i++) {
+      this.add.image(i * 120 + 50, -20 - (i % 3) * 8, 'prop_cloud')
+        .setDepth(-1).setAlpha(0.9).setScrollFactor(0.4);
+    }
+    void skyImg; // used
+  }
+
   private drawTerrainGrid(): void {
+    // Draw tiled terrain textures tile-by-tile
     for (let row = 0; row < MAP_ROWS; row++) {
       const id = getTerrainAtRow(row);
-      this.add.rectangle(MAP_W / 2, row * TILE_PX + TILE_PX / 2, MAP_W, TILE_PX,
-        TERRAIN_COLOURS[id]).setDepth(0);
+      const tileKey = TERRAIN_TILE_KEY[id] ?? 'tile_paved';
+      for (let col2 = 0; col2 < MAP_COLS; col2++) {
+        this.add.image(col2 * TILE_PX + TILE_PX / 2, row * TILE_PX + TILE_PX / 2, tileKey)
+          .setDepth(0);
+      }
     }
+    // Road markings on paved section (rows 0–4): centre dashes
+    for (let col2 = 0; col2 < MAP_COLS; col2 += 3) {
+      this.add.rectangle(col2 * TILE_PX + TILE_PX, 2 * TILE_PX + 7, 10, 2, 0xf0d060)
+        .setDepth(1).setAlpha(0.7);
+    }
+    // Slope wall
     this.add.rectangle(31 * TILE_PX, 15 * TILE_PX, 3 * TILE_PX, 11 * TILE_PX, 0x2a3c50).setDepth(1);
     addPixelText(this, 31 * TILE_PX - 6, 10 * TILE_PX, fmt('HUD_SLOPE_SIGN', { rating: 2 }), 5, '#ffffff')
       .setDepth(2);
@@ -627,20 +661,57 @@ export class WorldScene extends Phaser.Scene {
   private drawGates(): void {
     for (const demo of GATE_DEMOS) {
       const gateDef = this.gateDefinition(demo.id);
-      this.add.rectangle(demo.x, demo.y, 2, demo.halfHeight * 2, demo.colour).setDepth(3);
-      this.add.rectangle(demo.x, demo.y - demo.halfHeight - 9, 104, 10, 0x000000, 0.75).setDepth(3);
+      // Gate post — use coloured rectangle with better styling
+      this.add.rectangle(demo.x, demo.y, 3, demo.halfHeight * 2, demo.colour).setDepth(3);
+      this.add.rectangle(demo.x, demo.y, 1, demo.halfHeight * 2, 0xffffff, 0.3).setDepth(3);
+      // Sign board
+      this.add.rectangle(demo.x, demo.y - demo.halfHeight - 9, 108, 11, 0x1a1818, 0.85).setDepth(3);
+      this.add.rectangle(demo.x, demo.y - demo.halfHeight - 9, 106, 9, 0x0a0810, 0.6).setDepth(3);
       const signText = gateDef?.hint ?? STRINGS[demo.hintKey];
-      addPixelText(this, demo.x, demo.y - demo.halfHeight - 8, signText, 5, '#ffffff')
+      addPixelText(this, demo.x, demo.y - demo.halfHeight - 8, signText, 5, '#f0c040')
         .setOrigin(0.5, 0).setDepth(4);
     }
   }
 
   private drawObstacles(): void {
-    this.add.rectangle(35 * TILE_PX, 25 * TILE_PX, 2 * TILE_PX, 2 * TILE_PX, 0x222222).setDepth(5);
-    this.add.rectangle(MAP_W / 2, 4, MAP_W, 8, 0x111111).setDepth(5);
-    this.add.rectangle(MAP_W / 2, MAP_H - 4, MAP_W, 8, 0x111111).setDepth(5);
-    this.add.rectangle(4, MAP_H / 2, 8, MAP_H, 0x111111).setDepth(5);
-    this.add.rectangle(MAP_W - 4, MAP_H / 2, 8, MAP_H, 0x111111).setDepth(5);
+    // Solid rock obstacle
+    this.add.rectangle(35 * TILE_PX, 25 * TILE_PX, 2 * TILE_PX, 2 * TILE_PX, 0x484858)
+      .setStrokeStyle(1, 0x282838).setDepth(5);
+    // Map borders — dark hedge/wall
+    this.add.rectangle(MAP_W / 2, 4, MAP_W, 8, 0x1a2810).setDepth(5);
+    this.add.rectangle(MAP_W / 2, MAP_H - 4, MAP_W, 8, 0x1a2810).setDepth(5);
+    this.add.rectangle(4, MAP_H / 2, 8, MAP_H, 0x1a2810).setDepth(5);
+    this.add.rectangle(MAP_W - 4, MAP_H / 2, 8, MAP_H, 0x1a2810).setDepth(5);
+  }
+
+  private drawProps(): void {
+    // Trees along grass band (rows 20–22, y ≈ 320–352)
+    const treeCols = [2, 5, 8, 12, 16, 20, 24, 27, 30, 34, 38];
+    for (const c of treeCols) {
+      if (c > 29 && c < 34) continue; // avoid slope wall
+      this.add.image(c * TILE_PX + 8, 20 * TILE_PX, 'prop_tree')
+        .setOrigin(0.5, 1).setDepth(2);
+    }
+    // Tea stall in paved area
+    this.add.image(6 * TILE_PX, 1 * TILE_PX, 'prop_teastall')
+      .setOrigin(0.5, 1).setDepth(2);
+    // Houses at top paved area
+    this.add.image(18 * TILE_PX, 2 * TILE_PX, 'prop_house')
+      .setOrigin(0.5, 1).setDepth(2);
+    this.add.image(26 * TILE_PX, 1 * TILE_PX, 'prop_house')
+      .setOrigin(0.5, 1).setDepth(2).setFlipX(true);
+    // Signposts near gates
+    this.add.image(96, 168 - 28, 'prop_sign').setOrigin(0.5, 1).setDepth(2);
+    this.add.image(176, 168 - 28, 'prop_sign').setOrigin(0.5, 1).setDepth(2);
+    // River / water feature near ford gate
+    this.add.image(256, 155, 'prop_river').setOrigin(0.5, 0.5).setDepth(2);
+    // Bridge over ford gate
+    this.add.image(256, 168, 'prop_bridge').setOrigin(0.5, 0.5).setDepth(3);
+    // Palm trees near sand
+    for (const c of [4, 10, 20, 36]) {
+      this.add.image(c * TILE_PX, 23 * TILE_PX, 'prop_palm')
+        .setOrigin(0.5, 1).setDepth(2);
+    }
   }
 
   private openOverlay(key: 'Pause' | 'Garage' | 'Journal'): void {
