@@ -15,6 +15,7 @@ export interface RaceDef {
   authorTimeMs: number;
   par: { gold: number; silver: number; bronze: number };
   checkpoints: Vec2[];
+  laps?: number;
   ghostId?: string;
   recommendedVehicle?: VehicleId;
   baseReward: number;
@@ -40,6 +41,7 @@ export const RaceDefSchema = z.object({
     bronze: z.number().positive(),
   }),
   checkpoints: z.array(z.object({ x: z.number(), y: z.number() })).min(1),
+  laps: z.number().int().positive().default(1),
   ghostId: z.string().optional(),
   recommendedVehicle: z.enum(['cycle', 'moped', 'bike', 'adventure']).optional(),
   baseReward: z.number().int().nonnegative(),

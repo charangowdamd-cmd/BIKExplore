@@ -4,78 +4,73 @@
  * See docs/ART_DIRECTION.md for the full spec.
  */
 
+import { FULL_PALETTE } from '../content/palette';
+
 // ---------------------------------------------------------------------------
-// Palette (hex strings, indexed 0–31)
+// Palette (48 hex strings: 0–31 base, 32–47 character/vehicle)
 // ---------------------------------------------------------------------------
-export const PALETTE = [
-  "#060c1c", // 0  Void
-  "#1a1a2e", // 1  Road Dark
-  "#2c2c3e", // 2  Road Mid
-  "#404058", // 3  Road Light
-  "#e8e8e8", // 4  Road Mark White
-  "#f0d040", // 5  Road Mark Yellow
-  "#6b4a2a", // 6  Dirt Dark
-  "#9c7040", // 7  Dirt Mid
-  "#c4974a", // 8  Dirt Light
-  "#deb87a", // 9  Sand Light
-  "#2d5e1e", // 10 Grass Dark
-  "#4a8c3a", // 11 Grass Mid
-  "#6ab850", // 12 Grass Light
-  "#1e4a1e", // 13 Forest Dark
-  "#2d7a2d", // 14 Forest Mid
-  "#5aaa3a", // 15 Forest Light
-  "#1a3a6a", // 16 Water Dark
-  "#2a5fa5", // 17 Water Mid
-  "#5a9fd4", // 18 Water Light
-  "#4a6fa5", // 19 Sky Dusk
-  "#8ab4d4", // 20 Sky Light
-  "#4a3028", // 21 Rock Dark
-  "#7a5040", // 22 Rock Mid
-  "#c46040", // 23 Rock Warm
-  "#e8f0f8", // 24 Snow White
-  "#a0b8d0", // 25 Snow Shadow
-  "#0e1428", // 26 UI Navy
-  "#f0c040", // 27 UI Border Gold
-  "#c8d8e8", // 28 UI Border Light
-  "#f5c842", // 29 Coin Gold
-  "#c89820", // 30 Coin Shadow
-  "#c83030", // 31 Accent Red
-] as const;
+export const PALETTE = FULL_PALETTE;
 
 // Convenience aliases
 export const C = {
-  void:          PALETTE[0],
-  roadDark:      PALETTE[1],
-  roadMid:       PALETTE[2],
-  roadLight:     PALETTE[3],
-  roadMarkWhite: PALETTE[4],
-  roadMarkYellow:PALETTE[5],
-  dirtDark:      PALETTE[6],
-  dirtMid:       PALETTE[7],
-  dirtLight:     PALETTE[8],
-  sandLight:     PALETTE[9],
-  grassDark:     PALETTE[10],
-  grassMid:      PALETTE[11],
-  grassLight:    PALETTE[12],
-  forestDark:    PALETTE[13],
-  forestMid:     PALETTE[14],
-  forestLight:   PALETTE[15],
-  waterDark:     PALETTE[16],
-  waterMid:      PALETTE[17],
-  waterLight:    PALETTE[18],
-  skyDusk:       PALETTE[19],
-  skyLight:      PALETTE[20],
-  rockDark:      PALETTE[21],
-  rockMid:       PALETTE[22],
-  rockWarm:      PALETTE[23],
-  snowWhite:     PALETTE[24],
-  snowShadow:    PALETTE[25],
-  uiNavy:        PALETTE[26],
-  uiBorderGold:  PALETTE[27],
-  uiBorderLight: PALETTE[28],
-  coinGold:      PALETTE[29],
-  coinShadow:    PALETTE[30],
-  accentRed:     PALETTE[31],
+  void:           PALETTE[0],
+  roadDark:       PALETTE[1],
+  roadMid:        PALETTE[2],
+  gravel:         PALETTE[3],
+  roadMarkWhite:  PALETTE[4],
+  roadMarkYellow: PALETTE[5],
+  mud:            PALETTE[6],
+  dirt:           PALETTE[7],
+  trail:          PALETTE[8],
+  sand:           PALETTE[9],
+  grassDark:      PALETTE[10],
+  grass:          PALETTE[11],
+  grassLight:     PALETTE[12],
+  forestDark:     PALETTE[13],
+  forestMid:      PALETTE[14],
+  forestLight:    PALETTE[15],
+  waterDark:      PALETTE[16],
+  waterMid:       PALETTE[17],
+  waterLight:     PALETTE[18],
+  skyDusk:        PALETTE[19],
+  skyLight:       PALETTE[20],
+  rockDark:       PALETTE[21],
+  rockMid:        PALETTE[22],
+  rockWarm:       PALETTE[23],
+  snowWhite:      PALETTE[24],
+  snowShadow:     PALETTE[25],
+  uiNavy:         PALETTE[26],
+  uiBorderGold:   PALETTE[27],
+  uiBorderLight:  PALETTE[28],
+  coinGold:       PALETTE[29],
+  coinShadow:     PALETTE[30],
+  accentRed:      PALETTE[31],
+  skinLight:      PALETTE[32],
+  skinWarm:       PALETTE[33],
+  skinTan:        PALETTE[34],
+  skinDeep:       PALETTE[35],
+  riderBlue:      PALETTE[36],
+  riderRed:       PALETTE[37],
+  riderYellow:    PALETTE[38],
+  riderGreen:     PALETTE[39],
+  riderWhite:     PALETTE[40],
+  riderMarigold:  PALETTE[41],
+  metalHighlight: PALETTE[42],
+  metalMid:       PALETTE[43],
+  metalDark:      PALETTE[44],
+  outlineBlack:   PALETTE[45],
+  outlineIndigo:  PALETTE[46],
+  outlineUmber:   PALETTE[47],
+} as const;
+
+// ---------------------------------------------------------------------------
+// Cosmetic speed dial max per vehicle (no real unit claims)
+// ---------------------------------------------------------------------------
+export const SPEED_DIAL_MAX = {
+  cycle: 30,
+  moped: 60,
+  bike: 140,
+  adventure: 110,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -129,10 +124,11 @@ export const PANEL = {
 // Font
 // ---------------------------------------------------------------------------
 export const FONT = {
-  /** Press Start 2P (OFL 1.1, CodeMan38). Record in ASSETS.md when bundled. */
+  /** Press Start 2P (OFL 1.1, CodeMan38) baked as BitmapFont atlas. */
   name: "Press Start 2P",
+  bitmapKey: "press-start-2p",
   size: 8,
-  /** Approximate char width at size 8 (monospace-ish) */
+  /** Approximate char width at size 8 (monospace) */
   charW: 8,
   lineH: 10,
 } as const;

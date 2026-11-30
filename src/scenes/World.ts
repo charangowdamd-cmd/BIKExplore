@@ -67,7 +67,7 @@ function getTerrainAtRow(row: number): TerrainId {
   if (row < 15) return 'trail';
   if (row < 20) return 'gravel';
   if (row < 23) return 'grass';
-  if (row < 27) return 'sand';
+  if (row < 27) return 'sand'; // sand band — 7th ridable surface
   return 'mud';
 }
 
@@ -194,7 +194,6 @@ export class WorldScene extends Phaser.Scene {
     );
 
     this.inputSvc = new InputService();
-    this.inputSvc.keyboard = this.input.keyboard ?? null;
 
     this.audio = new AudioService(this, {
       masterVol: this.save.settings?.masterVol ?? 1,
@@ -242,6 +241,12 @@ export class WorldScene extends Phaser.Scene {
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.G)?.on('down', () => this.openOverlay('Garage'));
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.J)?.on('down', () => this.openOverlay('Journal'));
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.M)?.on('down', () => this.openOverlay('Journal'));
+    if (import.meta.env.DEV) {
+      // Backquote (`), not F5 — F5 reloads the browser.
+      this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.BACKTICK)?.on('down', () => {
+        if (!this.scene.isActive('PaletteDebug')) this.scene.launch('PaletteDebug');
+      });
+    }
 
     this.add.rectangle(2, 2, 72, 12, 0x000000, 0.5).setOrigin(0, 0).setScrollFactor(0).setDepth(49);
     addPixelText(this, 4, 4, STRINGS.HUD_REGION_HOSAHALLI, 8, '#ffffff').setScrollFactor(0).setDepth(50);
@@ -515,6 +520,10 @@ export class WorldScene extends Phaser.Scene {
     if (!down && this.radialPrevDown) {
       if (this.radialOpen && this.radialCursor !== this.vehicleIdx) {
         this.beginSwap(this.radialCursor);
+      } else if (!this.radialOpen && this.radialHoldMs > 0) {
+        // Quick tap: cycle to next owned vehicle
+        const nextIdx = (this.vehicleIdx + 1) % this.vehicleOrder.length;
+        this.beginSwap(nextIdx);
       }
       this.radialOpen = false;
       this.radialHoldMs = 0;
@@ -528,8 +537,9 @@ export class WorldScene extends Phaser.Scene {
   private beginSwap(targetIdx: number): void {
     const id = this.vehicleOrder[targetIdx]!;
     const pos = this.simManager.snapshot().state.pos;
-    if (!this.canSwapTo(id, pos)) {
-      this.showToast(STRINGS.HUD_SWAP_UNSAFE, '#f07020');
+    const block = this.canSwapTo(id, pos);
+    if (block) {
+      this.showToast(block, '#f07020');
       return;
     }
     this.pendingVehicleIdx = targetIdx;
@@ -547,15 +557,15 @@ export class WorldScene extends Phaser.Scene {
     this.persistSave();
   }
 
-  private canSwapTo(id: keyof typeof VEHICLES, pos: Vec2): boolean {
+  private canSwapTo(id: keyof typeof VEHICLES, pos: Vec2): string | null {
     const def = VEHICLES[id];
     const safe = this.collision.nearestSafe(pos, def.radius);
-    if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 0.5) return false;
+    if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 0.5) return STRINGS.HUD_SWAP_UNSAFE;
 
     const terrain = this.terrainQuery(pos);
-    if (terrain && terrain.slopeRating > def.climb) return false;
+    if (terrain && terrain.slopeRating > def.climb) return STRINGS.HUD_SWAP_UNSAFE;
     const terrainId = terrain?.def.id ?? 'paved';
-    if ((terrainId === 'mud' || terrainId === 'sand') && (def.terrainSpeed[terrainId] ?? 1) < 0.5) return false;
+    if ((terrainId === 'mud' || terrainId === 'sand') && (def.terrainSpeed[terrainId] ?? 1) < 0.5) return STRINGS.HUD_SWAP_UNSAFE;
 
     const gate = GATE_DEMOS.find(demo =>
       Math.abs(pos.x - demo.x) <= def.radius + 2 &&
@@ -563,9 +573,9 @@ export class WorldScene extends Phaser.Scene {
     );
     if (gate) {
       const gateDef = this.gateDefinition(gate.id);
-      if (gateDef && !canPass(def, gateDef, Math.abs(this.simManager.snapshot().state.speed))) return false;
+      if (gateDef && !canPass(def, gateDef, Math.abs(this.simManager.snapshot().state.speed))) return STRINGS.HUD_SWAP_GATE_ZONE;
     }
-    return true;
+    return null;
   }
 
   private showToast(text: string, color: string): void {

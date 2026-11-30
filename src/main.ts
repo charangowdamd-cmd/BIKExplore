@@ -8,6 +8,7 @@ import { TitleScene } from './scenes/Title';
 import { WorldScene } from './scenes/World';
 import { DebugScene } from './scenes/Debug';
 import { TuningScene } from './scenes/Tuning';
+import { PaletteDebugScene } from './scenes/PaletteDebug';
 import { GarageScene } from './scenes/Garage';
 import { PauseScene } from './scenes/Pause';
 import { JournalScene } from './scenes/Journal';
@@ -44,7 +45,9 @@ if (!hasWebGL()) {
       mode: Phaser.Scale.NONE,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [BootScene, PreloadScene, TitleScene, WorldScene, DebugScene, TuningScene, GarageScene, PauseScene, JournalScene],
+    scene: import.meta.env.DEV
+      ? [BootScene, PreloadScene, TitleScene, WorldScene, DebugScene, TuningScene, PaletteDebugScene, GarageScene, PauseScene, JournalScene]
+      : [BootScene, PreloadScene, TitleScene, WorldScene, DebugScene, GarageScene, PauseScene, JournalScene],
   });
 
   if (game.canvas) {

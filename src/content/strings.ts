@@ -16,6 +16,7 @@ export const STRINGS = {
   HUD_CREDITS_LABEL:      '',           // credits shown as number; no prefix
   HUD_RECOVER_PROMPT:     'Hold R to recover',
   HUD_SWAP_UNSAFE:        'Unsafe ground — cannot swap here.',
+  HUD_SWAP_GATE_ZONE:     'Gate zone — cannot swap here.',
   HUD_SAVE_INDICATOR:     'Saving…',
   HUD_SAVE_NO_STORAGE:    'Storage full — progress not saved. Export to keep your data.',
 

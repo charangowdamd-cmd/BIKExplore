@@ -203,6 +203,23 @@ test.describe('BIKExplore browser boot & grey-box verification', () => {
     expect(box1080!.height).toBe(1080);
     await page.screenshot({ path: 'test-results/screen-1920x1080.png' });
 
+    // Backquote opens PaletteDebug (F5 would reload the browser).
+    await page.keyboard.press('Backquote');
+    await page.waitForFunction(() => {
+      const g = (window as unknown as Record<string, any>).__BIKEXPLORE__;
+      return g.scene.getScenes(true).some((s: any) => s.scene.key === 'PaletteDebug');
+    });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: 'test-results/backquote-palette-1920x1080.png' });
+    await page.keyboard.press('KeyG');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: 'test-results/backquote-palette-gray-1920x1080.png' });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => {
+      const g = (window as unknown as Record<string, any>).__BIKEXPLORE__;
+      return !g.scene.getScenes(true).some((s: any) => s.scene.key === 'PaletteDebug');
+    });
+
     await page.evaluate(() => {
       const g = (window as unknown as Record<string, any>).__BIKEXPLORE__;
       const world = g.scene.getScene('World');
@@ -216,7 +233,9 @@ test.describe('BIKExplore browser boot & grey-box verification', () => {
     await page.reload();
     await page.waitForFunction(() => {
       const g = (window as unknown as Record<string, any>).__BIKEXPLORE__;
-      return !!g;
+      if (!g) return false;
+      const active = g.scene.getScenes(true).map((s: any) => s.scene.key);
+      return active.includes('Title');
     });
     await enterWorld(0);
     const restored = await snapshot();

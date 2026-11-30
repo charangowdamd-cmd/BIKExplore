@@ -2,6 +2,7 @@
 // Heavy assets (Hosahalli tilemap, vehicle sprites) are deferred
 
 import Phaser from 'phaser';
+import { FONT } from '../ui/theme';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -18,8 +19,11 @@ export class PreloadScene extends Phaser.Scene {
       fill.setSize(120 * value, 6);
     });
 
-    // M0: placeholder assets — replace in M2 with real atlases
-    // this.load.atlas('ui', 'assets/ui.png', 'assets/ui.json');
+    this.load.bitmapFont(
+      FONT.bitmapKey,
+      'assets/fonts/press-start-2p.png',
+      'assets/fonts/press-start-2p.xml',
+    );
   }
 
   create(): void {

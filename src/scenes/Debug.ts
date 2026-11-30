@@ -3,7 +3,7 @@
 // Launched as an overlay on top of World; never modifies sim state.
 
 import Phaser from 'phaser';
-import { LOGICAL_H } from '../main';
+import { LOGICAL_W, LOGICAL_H } from '../main';
 import { STRINGS } from '../content/strings';
 import type { SimManager } from '../core/sim';
 import type { InputService } from '../platform/input';
@@ -24,10 +24,17 @@ export class DebugScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.overlayBg = this.add.rectangle(2, LOGICAL_H - 66, 164, 52, 0x000000, 0.8)
+    // Bottom-right corner, right-aligned, on a semi-transparent panel so it
+    // overlaps nothing (e.g. the top-left region label at (4,4)).
+    const PANEL_W = 164;
+    const PANEL_H = 52;
+    const MARGIN = 2;
+    const panelX = LOGICAL_W - MARGIN - PANEL_W; // right edge
+    const panelY = LOGICAL_H - MARGIN - PANEL_H; // bottom edge
+    this.overlayBg = this.add.rectangle(panelX, panelY, PANEL_W, PANEL_H, 0x000000, 0.8)
       .setOrigin(0, 0).setScrollFactor(0).setDepth(999).setVisible(this.overlayVisible);
-    this.overlay = addPixelText(this, 4, LOGICAL_H - 64, '', 8, '#00ff00')
-      .setScrollFactor(0).setDepth(1000).setVisible(this.overlayVisible);
+    this.overlay = addPixelText(this, panelX + PANEL_W - MARGIN, panelY + MARGIN, '', 8, '#00ff00')
+      .setOrigin(1, 0).setScrollFactor(0).setDepth(1000).setVisible(this.overlayVisible);
     this.overlay.lineSpacing = 2;
 
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.F3)?.on('down', () => {

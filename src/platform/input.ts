@@ -1,6 +1,12 @@
 // InputService — maps devices to named actions (GDD §4).
 // Game code never reads keys directly; use ActionState snapshots.
 // swap callback added for M1 vehicle cycling.
+//
+// Press edges are buffered between frames: a key tap that starts AND ends
+// between two snapshots is still reported once on the next snapshot, so a
+// quick tap of Q / E / R / Space is never missed.
+// The event source is injectable so the service is unit-testable under
+// Vitest (node); it defaults to `window` when one exists.
 
 export type ActionName =
   | 'up' | 'down' | 'left' | 'right'
@@ -43,41 +49,96 @@ const DEFAULT_KEYS: Record<ActionName, string[]> = {
   recover:      ['KeyR'],
 };
 
-const BUFFERED_CODES = new Set(['Space', 'KeyE', 'KeyR', 'KeyQ']);
+/** Keys whose press edges are buffered between frames so a sub-frame tap is never dropped. */
+export const BUFFERED_CODES: ReadonlySet<string> = new Set(['Space', 'KeyE', 'KeyR', 'KeyQ']);
+
+/** Minimal shape of a keyboard event the service needs. */
+export interface KeyEventLike {
+  code: string;
+  repeat?: boolean;
+}
+
+export type KeyEventListener = (event: KeyEventLike) => void;
+
+/**
+ * Injectable event source — a subset of `EventTarget`.
+ * Browser `window` satisfies this; tests can supply a fake emitter.
+ */
+export interface EventSourceLike {
+  addEventListener(type: string, listener: KeyEventListener): void;
+  removeEventListener(type: string, listener: KeyEventListener): void;
+}
+
+function defaultEventSource(): EventSourceLike | null {
+  if (typeof window === 'undefined') return null;
+  return window as unknown as EventSourceLike;
+}
+
+function isEventSourceLike(value: unknown): value is EventSourceLike {
+  if (value === null || typeof value !== 'object') return false;
+  const v = value as { addEventListener?: unknown; removeEventListener?: unknown };
+  return typeof v.addEventListener === 'function' && typeof v.removeEventListener === 'function';
+}
 
 export class InputService {
   private held     = new Set<string>();
   private buffered = new Set<string>();
   private bindings: Record<ActionName, string[]>;
   private swapWasDown = false;
-
-  /** Phaser keyboard plugin reference — set by World scene for F-key listeners. */
-  keyboard: Phaser.Input.Keyboard.KeyboardPlugin | null = null;
+  private source: EventSourceLike | null;
 
   /** Called once per frame when swapVehicle is newly pressed (edge-trigger). */
   onSwapPress: (() => void) | null = null;
 
-  private onKeyDown = (e: KeyboardEvent): void => {
+  private onKeyDown: KeyEventListener = (e) => {
+    // Record one press edge per physical key-down; ignore auto-repeat and
+    // duplicate keydowns while the key is already held. Buffered until the
+    // next snapshot() drains it, so sub-frame taps survive.
     if (!e.repeat && !this.held.has(e.code) && BUFFERED_CODES.has(e.code)) {
       this.buffered.add(e.code);
     }
     this.held.add(e.code);
   };
-  private onKeyUp   = (e: KeyboardEvent): void => { this.held.delete(e.code); };
-  private onBlur    = (): void => { this.held.clear(); this.buffered.clear(); };
+  private onKeyUp: KeyEventListener = (e) => { this.held.delete(e.code); };
+  private onBlur = (): void => { this.held.clear(); this.buffered.clear(); };
 
-  constructor(bindings = DEFAULT_KEYS) {
+  constructor(
+    bindingsOrSource: Record<ActionName, string[]> | EventSourceLike | null = DEFAULT_KEYS,
+    source?: EventSourceLike | null,
+  ) {
+    let bindings: Record<ActionName, string[]> = DEFAULT_KEYS;
+    let resolvedSource: EventSourceLike | null;
+
+    if (isEventSourceLike(bindingsOrSource)) {
+      // new InputService(source)
+      bindings = DEFAULT_KEYS;
+      resolvedSource = bindingsOrSource;
+    } else if (bindingsOrSource === null) {
+      // new InputService(null[, source]) — no default window
+      bindings = DEFAULT_KEYS;
+      resolvedSource = source ?? null;
+    } else {
+      bindings = bindingsOrSource ?? DEFAULT_KEYS;
+      // explicit `null` source disables listeners; omitted uses window when available
+      resolvedSource = source === undefined ? defaultEventSource() : source;
+    }
+
     this.bindings = { ...bindings };
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup',   this.onKeyUp);
-    // On blur, clear all held keys so nothing sticks (FR-30)
-    window.addEventListener('blur',    this.onBlur);
+    this.source = resolvedSource;
+    if (this.source) {
+      this.source.addEventListener('keydown', this.onKeyDown);
+      this.source.addEventListener('keyup',   this.onKeyUp);
+      // On blur, clear all held keys so nothing sticks (FR-30)
+      this.source.addEventListener('blur',    this.onBlur);
+    }
   }
 
   destroy(): void {
-    window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
-    window.removeEventListener('blur',    this.onBlur);
+    if (this.source) {
+      this.source.removeEventListener('keydown', this.onKeyDown);
+      this.source.removeEventListener('keyup', this.onKeyUp);
+      this.source.removeEventListener('blur',    this.onBlur);
+    }
     this.held.clear();
     this.buffered.clear();
   }
@@ -85,7 +146,6 @@ export class InputService {
   snapshot(): ActionState {
     const isDown = (action: ActionName): boolean =>
       this.bindings[action].some(k => this.held.has(k) || this.buffered.has(k));
-
 
     const u = isDown('up'),    d = isDown('down');
     const l = isDown('left'),  r = isDown('right');
@@ -105,6 +165,7 @@ export class InputService {
 
     if (swapNow && !this.swapWasDown) this.onSwapPress?.();
     this.swapWasDown = swapNow;
+    // Drain buffered press edges — each is reported on exactly one snapshot.
     this.buffered.clear();
 
     return {

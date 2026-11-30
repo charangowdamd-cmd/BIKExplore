@@ -102,6 +102,34 @@ for (const p of testPaths) {
   else fail(`Missing test file: ${p}`);
 }
 
+// 9. Test-map gate demos — one per required gate type, each referencing a valid gate id
+const worldFile = readFileSync(join(src, 'scenes', 'World.ts'), 'utf-8');
+const gateKindById = new Map(
+  [...gatesFile.matchAll(/id:\s*'(gate_\w+)'\s*,\s*kind:\s*'(\w+)'/g)].map(m => [m[1], m[2]]),
+);
+const demosBlock = worldFile.match(/GATE_DEMOS\s*:\s*GateDemo\[\]\s*=\s*\[([\s\S]*?)\];/)?.[1] ?? '';
+const demoIds = [...demosBlock.matchAll(/id:\s*'(gate_\w+)'/g)].map(m => m[1]);
+
+if (demoIds.length === 0) {
+  fail('No GATE_DEMOS found in World.ts test map');
+} else {
+  ok(`Test map has ${demoIds.length} gate demo(s)`);
+}
+
+// Each demo gate exists and references a valid gate id defined in gates.ts
+for (const id of demoIds) {
+  if (gateIds.includes(id) && gateKindById.has(id)) ok(`Demo gate '${id}' references a valid gate id`);
+  else fail(`Demo gate '${id}' does not reference a valid gate id in gates.ts`);
+}
+
+// One demo of each required gate type (narrow, weight, ford, gap, surface)
+const requiredDemoKinds = ['narrow', 'weight', 'ford', 'gap', 'surface'];
+const demoKinds = new Set(demoIds.map(id => gateKindById.get(id)).filter(Boolean));
+for (const kind of requiredDemoKinds) {
+  if (demoKinds.has(kind)) ok(`Test map demos gate kind '${kind}'`);
+  else fail(`Test map missing demo gate of kind '${kind}'`);
+}
+
 // ── Summary ──────────────────────────────────────────────────────────────────
 console.log(`\n── Result: ${errors === 0 ? '✅ All checks passed' : `❌ ${errors} error(s) found`} ──\n`);
 if (errors > 0) process.exit(1);
