@@ -14,7 +14,7 @@ export class DebugScene extends Phaser.Scene {
   private inputSvc!: InputService;
   private overlay!: Phaser.GameObjects.BitmapText;
   private overlayBg!: Phaser.GameObjects.Rectangle;
-  private overlayVisible = true;
+  private overlayVisible = false;
 
   constructor() { super({ key: 'Debug' }); }
 

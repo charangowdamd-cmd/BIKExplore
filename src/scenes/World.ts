@@ -762,8 +762,8 @@ export class WorldScene extends Phaser.Scene {
       .setScrollFactor(0).setDepth(1001);
 
     // Top-right: dark navy panel + gold coin + active vehicle badge
-    this.add.rectangle(LOGICAL_W - 4, 4, 92, 16, 0x141e30, 0.92)
-      .setStrokeStyle(1, 0xc8d0e0).setOrigin(1, 0).setScrollFactor(0).setDepth(1000);
+    this.add.rectangle(LOGICAL_W - 96, 4, 92, 16, 0x141e30, 0.92)
+      .setStrokeStyle(1, 0xc8d0e0).setOrigin(0, 0).setScrollFactor(0).setDepth(1000);
     this.add.image(LOGICAL_W - 88, 12, 'ui_coin').setScrollFactor(0).setDepth(1001);
     this.vehicleBadgeText = addPixelText(
       this, LOGICAL_W - 8, 8, VEHICLES[activeVehicleId].name.toUpperCase(), 8, C.coinGold,
