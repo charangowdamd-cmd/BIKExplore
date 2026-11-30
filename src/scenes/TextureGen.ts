@@ -1,540 +1,602 @@
 /**
- * TextureGen — generates pixel-art tile textures at runtime using Phaser Graphics.
- * Call generateAll(scene) once in Preload or World.create() before tiles are drawn.
- * All textures are 16×16 unless noted. No external assets required.
+ * TextureGen — procedural 16-bit 2.5D pixel-art textures generated at boot.
+ * Uses the locked 48-colour palette from src/ui/theme.ts.
+ * Generates:
+ *  - Rich 16×16 terrain tiles + animated water + 3/4 cliff walls
+ *  - 3/4 perspective props (houses, tea stall, trees, palms, bridge, signs, rocks, fences)
+ *  - 8-directional 28×28 3/4-perspective vehicle+rider sprites (5 poses + flipX)
+ *  - HUD icons (checkered flag, gold coin, drop shadow)
  */
 import Phaser from 'phaser';
+import { C } from '../ui/theme';
 
-const T = 16; // tile size
+const T = 16;
 
-function px(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number): void {
+function hex(s: string): number {
+  return parseInt(s.slice(1), 16);
+}
+
+const P = {
+  outline:    hex(C.outlineBlack),
+  indigo:     hex(C.outlineIndigo),
+  umber:      hex(C.outlineUmber),
+  roadDark:   hex(C.roadDark),
+  roadMid:    hex(C.roadMid),
+  gravel:     hex(C.gravel),
+  markWhite:  hex(C.roadMarkWhite),
+  markYellow: hex(C.roadMarkYellow),
+  mud:        hex(C.mud),
+  dirt:       hex(C.dirt),
+  trail:      hex(C.trail),
+  sand:       hex(C.sand),
+  grassDark:  hex(C.grassDark),
+  grass:      hex(C.grass),
+  grassLight: hex(C.grassLight),
+  forestDark: hex(C.forestDark),
+  forestMid:  hex(C.forestMid),
+  forestLight:hex(C.forestLight),
+  waterDark:  hex(C.waterDark),
+  waterMid:   hex(C.waterMid),
+  waterLight: hex(C.waterLight),
+  rockDark:   hex(C.rockDark),
+  rockMid:    hex(C.rockMid),
+  rockWarm:   hex(C.rockWarm),
+  navy:       hex(C.uiNavy),
+  borderGold: hex(C.uiBorderGold),
+  borderLight:hex(C.uiBorderLight),
+  coinGold:   hex(C.coinGold),
+  coinShadow: hex(C.coinShadow),
+  accentRed:  hex(C.accentRed),
+  skinLight:  hex(C.skinLight),
+  skinWarm:   hex(C.skinWarm),
+  riderBlue:  hex(C.riderBlue),
+  riderRed:   hex(C.riderRed),
+  riderYellow:hex(C.riderYellow),
+  riderGreen: hex(C.riderGreen),
+  riderWhite: hex(C.riderWhite),
+  metalHi:    hex(C.metalHighlight),
+  metalMid:   hex(C.metalMid),
+  metalDark:  hex(C.metalDark),
+};
+
+function px(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number, w = 1, h = 1): void {
   g.fillStyle(color, 1);
-  g.fillRect(x, y, 1, 1);
+  g.fillRect(x, y, w, h);
 }
 
-function row(g: Phaser.GameObjects.Graphics, y: number, color: number, w = T): void {
-  g.fillStyle(color, 1);
-  g.fillRect(0, y, w, 1);
-}
-
-// ── Terrain tiles ───────────────────────────────────────────────────────────
-
-function makePaved(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_paved')) return;
-  const g = scene.add.graphics();
-  // base asphalt
-  g.fillStyle(0x4a4a52, 1); g.fillRect(0, 0, T, T);
-  // faint centre line dashes
-  g.fillStyle(0xf0d060, 1);
-  g.fillRect(7, 0, 2, 4);
-  g.fillRect(7, 10, 2, 4);
-  // darker edge strips
-  g.fillStyle(0x36363e, 1);
-  row(g, 0, 0x36363e); row(g, T - 1, 0x36363e);
-  // subtle texture
-  g.fillStyle(0x525258, 1);
-  g.fillRect(2, 5, 1, 1); g.fillRect(10, 2, 1, 1); g.fillRect(5, 11, 1, 1); g.fillRect(13, 8, 1, 1);
-  g.generateTexture('tile_paved', T, T);
-  g.destroy();
-}
-
-function makeDirt(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_dirt')) return;
-  const g = scene.add.graphics();
-  g.fillStyle(0x8b6420, 1); g.fillRect(0, 0, T, T);
-  // rut lines
-  g.fillStyle(0x6e4e10, 1);
-  g.fillRect(0, 4, T, 1); g.fillRect(0, 11, T, 1);
-  // pebbles / clods
-  g.fillStyle(0xa07830, 1);
-  g.fillRect(3, 2, 2, 1); g.fillRect(9, 7, 1, 2); g.fillRect(5, 13, 2, 1); g.fillRect(13, 3, 1, 1);
-  g.fillStyle(0x6e4e10, 1);
-  g.fillRect(1, 8, 1, 1); g.fillRect(12, 12, 1, 1);
-  g.generateTexture('tile_dirt', T, T);
-  g.destroy();
-}
-
-function makeTrail(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_trail')) return;
-  const g = scene.add.graphics();
-  // grass base
-  g.fillStyle(0x4a7a28, 1); g.fillRect(0, 0, T, T);
-  // narrow dirt path in centre
-  g.fillStyle(0x8b6420, 1); g.fillRect(5, 0, 6, T);
-  // grass tufts at edges
-  g.fillStyle(0x3a6818, 1);
-  px(g, 4, 1, 0x3a6818); px(g, 3, 4, 0x3a6818); px(g, 4, 9, 0x3a6818);
-  px(g, 11, 2, 0x3a6818); px(g, 12, 7, 0x3a6818); px(g, 11, 13, 0x3a6818);
-  // bright grass highlights
-  g.fillStyle(0x5a9030, 1);
-  px(g, 1, 3, 0x5a9030); px(g, 2, 8, 0x5a9030); px(g, 14, 5, 0x5a9030); px(g, 13, 11, 0x5a9030);
-  g.generateTexture('tile_trail', T, T);
-  g.destroy();
-}
-
-function makeGravel(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_gravel')) return;
-  const g = scene.add.graphics();
-  g.fillStyle(0x808080, 1); g.fillRect(0, 0, T, T);
-  // pebble scatter
-  const stones: [number, number, number][] = [[1,1,0x909090],[4,3,0x6a6a6a],[8,1,0x989898],[12,4,0x707070],
-                   [2,7,0x6a6a6a],[6,8,0x9a9a9a],[10,6,0x686868],[14,9,0x929292],
-                   [3,12,0x909090],[7,13,0x6e6e6e],[11,11,0x9e9e9e],[15,14,0x686868]];
-  for (const [sx, sy, sc] of stones) px(g, sx, sy, sc);
-  g.generateTexture('tile_gravel', T, T);
-  g.destroy();
-}
-
-function makeGrass(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_grass')) return;
-  const g = scene.add.graphics();
-  g.fillStyle(0x4a8828, 1); g.fillRect(0, 0, T, T);
-  // blade clusters
-  const blades: [number, number, number][] = [
-    [0,0,0x3a7020],[2,0,0x5a9830],[4,0,0x3a7020],[6,0,0x62a030],[8,0,0x3a7020],[10,0,0x5a9830],[12,0,0x3a7020],[14,0,0x5a9030],
-    [1,4,0x5a9030],[3,3,0x3a7020],[5,5,0x62a030],[7,2,0x3a7020],[9,4,0x5a9830],[11,3,0x3a7020],[13,5,0x62a030],[15,2,0x5a9030],
-    [0,8,0x3a7020],[2,9,0x62a030],[4,7,0x3a7020],[6,10,0x5a9830],[8,8,0x62a030],[10,9,0x3a7020],[12,7,0x5a9030],[14,10,0x3a7020],
-    [1,13,0x5a9830],[3,12,0x3a7020],[5,14,0x62a030],[7,13,0x3a7020],[9,12,0x5a9030],[11,14,0x3a7020],[13,12,0x62a030],[15,13,0x3a7020],
-  ];
-  for (const [bx, by, bc] of blades) px(g, bx, by, bc);
-  g.generateTexture('tile_grass', T, T);
-  g.destroy();
-}
-
-function makeSand(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_sand')) return;
-  const g = scene.add.graphics();
-  g.fillStyle(0xd4b464, 1); g.fillRect(0, 0, T, T);
-  // ripple lines
-  g.fillStyle(0xbca050, 1);
-  g.fillRect(0, 3, T, 1); g.fillRect(0, 9, T, 1); g.fillRect(0, 14, T, 1);
-  // sparkle highlights
-  g.fillStyle(0xe8cc80, 1);
-  px(g, 2, 1, 0xe8cc80); px(g, 7, 5, 0xe8cc80); px(g, 11, 2, 0xe8cc80);
-  px(g, 4, 11, 0xe8cc80); px(g, 14, 7, 0xe8cc80); px(g, 9, 13, 0xe8cc80);
-  // shadows
-  g.fillStyle(0xb89848, 1);
-  px(g, 5, 4, 0xb89848); px(g, 1, 10, 0xb89848); px(g, 13, 11, 0xb89848);
-  g.generateTexture('tile_sand', T, T);
-  g.destroy();
-}
-
-function makeMud(scene: Phaser.Scene): void {
-  if (scene.textures.exists('tile_mud')) return;
-  const g = scene.add.graphics();
-  g.fillStyle(0x5a3c20, 1); g.fillRect(0, 0, T, T);
-  // wet sheen patches
-  g.fillStyle(0x4a3018, 1);
-  g.fillRect(2, 2, 4, 2); g.fillRect(9, 6, 5, 3); g.fillRect(1, 11, 6, 2);
-  // puddle reflections
-  g.fillStyle(0x6070a0, 1);
-  g.fillRect(3, 2, 2, 1); g.fillRect(10, 7, 3, 1); g.fillRect(2, 12, 4, 1);
-  // lumps
-  g.fillStyle(0x704828, 1);
-  px(g, 7, 2, 0x704828); px(g, 1, 7, 0x704828); px(g, 12, 13, 0x704828); px(g, 6, 10, 0x704828);
-  g.generateTexture('tile_mud', T, T);
-  g.destroy();
-}
-
-// ── Props ───────────────────────────────────────────────────────────────────
-
-function makeTree(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_tree')) return;
-  const g = scene.add.graphics();
-  const W = 16; const H = 24;
-  // trunk
-  g.fillStyle(0x704830, 1); g.fillRect(6, 16, 4, 8);
-  // foliage layers (bottom → top, lighter at top)
-  g.fillStyle(0x2a6010, 1); g.fillRect(2, 12, 12, 6);
-  g.fillStyle(0x347818, 1); g.fillRect(3, 7,  10, 7);
-  g.fillStyle(0x3a8820, 1); g.fillRect(5, 3,  6,  6);
-  g.fillStyle(0x4a9828, 1); g.fillRect(6, 1,  4,  4);
-  // highlights
-  g.fillStyle(0x5aaa30, 1);
-  px(g, 6, 3, 0x5aaa30); px(g, 8, 1, 0x5aaa30); px(g, 5, 7, 0x5aaa30); px(g, 11, 8, 0x5aaa30);
-  // dark outline bottom
-  g.fillStyle(0x1a3808, 1);
-  row(g, H - 1, 0x1a3808, W);
-  g.generateTexture('prop_tree', W, H);
-  g.destroy();
-}
-
-function makePalmTree(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_palm')) return;
-  const g = scene.add.graphics();
-  const W = 20; const H = 28;
-  // trunk
-  g.fillStyle(0x9a7840, 1); g.fillRect(9, 10, 3, 18);
-  g.fillStyle(0x7a5820, 1); g.fillRect(10, 12, 1, 14); // shadow
-  // fronds
-  const fronds: [number, number, number, number][] = [
-    [9, 8, -6, -4], [9, 8, 6, -4], [9, 8, -8, 0], [9, 8, 8, 0],
-    [9, 8, -4, -6], [9, 8, 4, -6], [9, 8, 0, -8],
-  ];
-  g.fillStyle(0x2a7818, 1);
-  for (const [fx, fy, dx, dy] of fronds) {
-    const steps = 5;
-    for (let i = 0; i < steps; i++) {
-      g.fillRect(
-        Math.round(fx + (dx * i) / steps),
-        Math.round(fy + (dy * i) / steps),
-        2, 1
-      );
-    }
-  }
-  g.fillStyle(0x3a9820, 1);
-  px(g, 9, 7, 0x3a9820); px(g, 10, 6, 0x3a9820); px(g, 11, 7, 0x3a9820);
-  g.generateTexture('prop_palm', W, H);
-  g.destroy();
-}
-
-function makeHouse(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_house')) return;
-  const g = scene.add.graphics();
-  const W = 32; const H = 24;
-  // walls
-  g.fillStyle(0xf0d8a0, 1); g.fillRect(2, 10, 28, 14);
-  // roof (terracotta)
-  g.fillStyle(0xc05030, 1);
-  g.fillTriangle(0, 11, 16, 1, 32, 11);
-  g.fillStyle(0xa03820, 1);
-  g.fillRect(0, 9, 32, 2); // eave shadow
-  // door
-  g.fillStyle(0x704828, 1); g.fillRect(13, 15, 6, 9);
-  // windows
-  g.fillStyle(0x80c8e8, 1); g.fillRect(4, 13, 6, 5); g.fillRect(22, 13, 6, 5);
-  // window frames
-  g.fillStyle(0xd0b880, 1);
-  g.fillRect(4, 13, 6, 1); g.fillRect(4, 13, 1, 5);
-  g.fillRect(22, 13, 6, 1); g.fillRect(22, 13, 1, 5);
-  // outline
-  g.fillStyle(0x2a1808, 1);
-  g.fillRect(2, 10, 28, 1); g.fillRect(2, 23, 28, 1);
-  g.fillRect(2, 10, 1, 14); g.fillRect(29, 10, 1, 14);
-  g.generateTexture('prop_house', W, H);
-  g.destroy();
-}
-
-function makeTeaStall(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_teastall')) return;
-  const g = scene.add.graphics();
-  const W = 28; const H = 20;
-  // base counter
-  g.fillStyle(0xd0a860, 1); g.fillRect(2, 10, 24, 10);
-  // awning
-  g.fillStyle(0xe03028, 1); g.fillRect(0, 6, 28, 5);
-  // awning stripes
-  g.fillStyle(0xf05040, 1);
-  for (let i = 0; i < 7; i++) g.fillRect(i * 4, 6, 2, 5);
-  // awning fringe
-  g.fillStyle(0xf07858, 1);
-  for (let i = 0; i < 7; i++) px(g, i * 4 + 1, 10, 0xf07858);
-  // cups on counter
-  g.fillStyle(0xf0f0d0, 1);
-  g.fillRect(5, 8, 2, 3); g.fillRect(10, 8, 2, 3); g.fillRect(15, 8, 2, 3);
-  // steam
-  g.fillStyle(0xe8e8e8, 0.7);
-  px(g, 5, 7, 0xdddddd); px(g, 11, 6, 0xdddddd); px(g, 16, 7, 0xdddddd);
-  // text sign
-  g.fillStyle(0xf0e860, 1);
-  g.fillRect(8, 3, 12, 4);
-  g.fillStyle(0x1a1008, 1);
-  g.fillRect(8, 3, 12, 1);
-  g.generateTexture('prop_teastall', W, H);
-  g.destroy();
-}
-
-function makeBridge(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_bridge')) return;
-  const g = scene.add.graphics();
-  const W = 32; const H = 16;
-  // planks
-  g.fillStyle(0xa07840, 1); g.fillRect(0, 6, 32, 10);
-  // plank lines
-  g.fillStyle(0x805c28, 1);
-  for (let i = 0; i < 4; i++) g.fillRect(0, 6 + i * 2, 32, 1);
-  // railings
-  g.fillStyle(0xc09050, 1);
-  g.fillRect(0, 4, 32, 2); g.fillRect(0, 15, 32, 1);
-  // posts
-  g.fillStyle(0x906030, 1);
-  for (let i = 0; i <= 4; i++) g.fillRect(i * 8, 2, 2, 14);
-  // ropes / cables
-  g.fillStyle(0xd0a860, 1);
-  g.fillRect(0, 3, 32, 1);
-  g.generateTexture('prop_bridge', W, H);
-  g.destroy();
-}
-
-function makeRiver(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_river')) return;
-  const g = scene.add.graphics();
-  const W = 64; const H = 24;
-  // water base
-  g.fillStyle(0x2868b8, 1); g.fillRect(0, 0, W, H);
-  // ripple waves
-  g.fillStyle(0x3888d8, 1);
-  for (let i = 0; i < 4; i++) {
-    for (let j = 0; j < 8; j++) {
-      g.fillRect(j * 8 + (i % 2) * 4, i * 6 + 2, 5, 1);
-    }
-  }
-  // foam/highlight
-  g.fillStyle(0x80b8f0, 1);
-  g.fillRect(0, 0, W, 2); // top shine
-  for (let j = 0; j < 8; j++) px(g, j * 8 + 2, 5, 0x80b8f0);
-  // dark water shadows
-  g.fillStyle(0x1848a0, 1);
-  g.fillRect(0, H - 3, W, 3);
-  g.generateTexture('prop_river', W, H);
-  g.destroy();
-}
-
-function makeSignpost(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_sign')) return;
-  const g = scene.add.graphics();
-  const W = 20; const H = 24;
-  g.fillStyle(0x906030, 1); g.fillRect(9, 10, 3, 14); // post
-  g.fillStyle(0xf0e070, 1); g.fillRect(0, 2, 20, 10); // board
-  g.fillStyle(0xd8c048, 1); // board shadow
-  g.fillRect(0, 11, 20, 1);
-  g.fillStyle(0x1a1008, 1); // border
-  g.fillRect(0, 2, 20, 1); g.fillRect(0, 11, 20, 1);
-  g.fillRect(0, 2, 1, 10); g.fillRect(19, 2, 1, 10);
-  g.generateTexture('prop_sign', W, H);
-  g.destroy();
-}
-
-function makeMountain(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_mountain')) return;
-  const g = scene.add.graphics();
-  const W = 48; const H = 32;
-  // main peak
-  g.fillStyle(0x607080, 1);
-  g.fillTriangle(24, 0, 0, 32, 48, 32);
-  // snow cap
-  g.fillStyle(0xe8f0f8, 1);
-  g.fillTriangle(24, 0, 16, 10, 32, 10);
-  // shadow side
-  g.fillStyle(0x485868, 1);
-  g.fillTriangle(24, 0, 24, 32, 48, 32);
-  // rock detail
-  g.fillStyle(0x506070, 1);
-  g.fillRect(10, 20, 4, 3); g.fillRect(30, 18, 5, 2); g.fillRect(18, 15, 3, 2);
-  g.generateTexture('prop_mountain', W, H);
-  g.destroy();
-}
-
-function makeCloud(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_cloud')) return;
-  const g = scene.add.graphics();
-  const W = 40; const H = 16;
-  g.fillStyle(0xf0f4f8, 1);
-  g.fillEllipse(14, 10, 20, 12);
-  g.fillEllipse(24, 10, 24, 12);
-  g.fillEllipse(20, 8, 20, 12);
-  g.fillEllipse(10, 11, 16, 10);
-  g.fillEllipse(30, 11, 16, 10);
-  g.fillStyle(0xd8dce8, 1); // shadow bottom
-  g.fillRect(4, 13, 32, 2);
-  g.generateTexture('prop_cloud', W, H);
-  g.destroy();
-}
-
-function makeSky(scene: Phaser.Scene): void {
-  if (scene.textures.exists('prop_sky')) return;
-  const g = scene.add.graphics();
-  const W = 1; const H = 64;
-  // gradient: pale blue top → warm horizon
-  const stops: [number, number][] = [
-    [0, 0x7ab8e8], [16, 0x90c8f0], [32, 0xb0d8f8], [48, 0xd0e8f8], [56, 0xe8c880], [64, 0xf0a860],
-  ];
-  for (let y = 0; y < H; y++) {
-    let lo = stops[0]!; let hi = stops[stops.length - 1]!;
-    for (let i = 0; i < stops.length - 1; i++) {
-      if (y >= stops[i]![0] && y < stops[i + 1]![0]) { lo = stops[i]!; hi = stops[i + 1]!; break; }
-    }
-    const t = (y - lo[0]) / Math.max(1, hi[0] - lo[0]);
-    const r = Math.round(((lo[1] >> 16) & 0xff) * (1 - t) + ((hi[1] >> 16) & 0xff) * t);
-    const gg2 = Math.round(((lo[1] >> 8) & 0xff) * (1 - t) + ((hi[1] >> 8) & 0xff) * t);
-    const b = Math.round((lo[1] & 0xff) * (1 - t) + (hi[1] & 0xff) * t);
-    g.fillStyle((r << 16) | (gg2 << 8) | b, 1);
-    g.fillRect(0, y, 1, 1);
-  }
-  g.generateTexture('prop_sky', W, H);
-  g.destroy();
-}
-
-// ── Vehicle sprites (top-down, 24×14) ──────────────────────────────────────
-
-function makeCycleSprite(scene: Phaser.Scene): void {
-  if (scene.textures.exists('vehicle_cycle')) return;
-  const g = scene.add.graphics();
-  const W = 20; const H = 10;
-  // wheels
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(0, 3, 4, 4); g.fillRect(16, 3, 4, 4);
-  g.fillStyle(0x888888, 1); g.fillRect(1, 4, 2, 2); g.fillRect(17, 4, 2, 2);
-  // frame
-  g.fillStyle(0x60c8f0, 1); // light blue
-  g.fillRect(4, 4, 12, 2);
-  g.fillRect(5, 2, 2, 4); g.fillRect(13, 2, 2, 4);
-  // handlebar
-  g.fillStyle(0xd0d0d0, 1); g.fillRect(2, 2, 4, 1); g.fillRect(14, 2, 4, 1);
-  // rider
-  g.fillStyle(0xf0a060, 1); g.fillRect(8, 1, 4, 3); // body
-  g.fillStyle(0x2868b8, 1); g.fillRect(8, 4, 4, 3); // legs
-  g.fillStyle(0xf8c880, 1); g.fillRect(9, 0, 2, 2); // head
-  g.fillStyle(0x1a3888, 1); g.fillRect(9, 0, 2, 1); // helmet
-  g.generateTexture('vehicle_cycle', W, H);
-  g.destroy();
-}
-
-function makeMopedSprite(scene: Phaser.Scene): void {
-  if (scene.textures.exists('vehicle_moped')) return;
-  const g = scene.add.graphics();
-  const W = 22; const H = 11;
-  // wheels
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(0, 4, 5, 5); g.fillRect(17, 4, 5, 5);
-  g.fillStyle(0x888888, 1); g.fillRect(1, 5, 3, 3); g.fillRect(18, 5, 3, 3);
-  // body / fairings
-  g.fillStyle(0xf0e060, 1);
-  g.fillRect(4, 3, 14, 5);
-  g.fillRect(5, 2, 12, 2);
-  // windshield
-  g.fillStyle(0x90d8f0, 1); g.fillRect(14, 1, 4, 4);
-  // exhaust
-  g.fillStyle(0x808080, 1); g.fillRect(3, 7, 3, 1);
-  // rider
-  g.fillStyle(0xf8c880, 1); g.fillRect(10, 0, 3, 2);
-  g.fillStyle(0xe03828, 1); g.fillRect(10, 0, 3, 1); // red helmet
-  g.fillStyle(0xf0a060, 1); g.fillRect(9, 2, 5, 3);
-  g.fillStyle(0x2a2a60, 1); g.fillRect(9, 5, 5, 3);
-  g.generateTexture('vehicle_moped', W, H);
-  g.destroy();
-}
-
-function makeBikeSprite(scene: Phaser.Scene): void {
-  if (scene.textures.exists('vehicle_bike')) return;
-  const g = scene.add.graphics();
-  const W = 26; const H = 12;
-  // wheels
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(0, 4, 6, 6); g.fillRect(20, 4, 6, 6);
-  g.fillStyle(0x606060, 1); g.fillRect(1, 5, 4, 4); g.fillRect(21, 5, 4, 4);
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(2, 6, 2, 2); g.fillRect(22, 6, 2, 2);
-  // body
-  g.fillStyle(0xf07020, 1);
-  g.fillRect(5, 3, 16, 6);
-  g.fillRect(6, 2, 14, 2);
-  // tank
-  g.fillStyle(0xd05010, 1); g.fillRect(10, 2, 7, 5);
-  // windshield
-  g.fillStyle(0x90d8f0, 1); g.fillRect(17, 1, 4, 5);
-  // exhaust pipes
-  g.fillStyle(0xb0b0b0, 1); g.fillRect(4, 8, 5, 1); g.fillRect(5, 9, 4, 1);
-  g.fillStyle(0x808080, 1); g.fillRect(4, 10, 6, 1);
-  // rider
-  g.fillStyle(0xf8c880, 1); g.fillRect(12, 0, 3, 2);
-  g.fillStyle(0x1a3888, 1); g.fillRect(12, 0, 3, 1); // blue helmet
-  g.fillStyle(0xf0a060, 1); g.fillRect(11, 2, 5, 3);
-  g.fillStyle(0x2a2a2a, 1); g.fillRect(11, 5, 5, 4); // dark jacket
-  g.generateTexture('vehicle_bike', W, H);
-  g.destroy();
-}
-
-function makeAdventureSprite(scene: Phaser.Scene): void {
-  if (scene.textures.exists('vehicle_adventure')) return;
-  const g = scene.add.graphics();
-  const W = 28; const H = 14;
-  // chunky off-road wheels
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(0, 4, 7, 7); g.fillRect(21, 4, 7, 7);
-  g.fillStyle(0x505050, 1); g.fillRect(1, 5, 5, 5); g.fillRect(22, 5, 5, 5);
-  g.fillStyle(0x1a1a1a, 1); g.fillRect(2, 6, 3, 3); g.fillRect(23, 6, 3, 3);
-  // body — olive green
-  g.fillStyle(0x50d060, 1);
-  g.fillRect(6, 3, 16, 7);
-  g.fillRect(7, 2, 14, 2);
-  // luggage bags
-  g.fillStyle(0x3a9848, 1);
-  g.fillRect(5, 6, 4, 4); g.fillRect(19, 6, 4, 4);
-  // windshield
-  g.fillStyle(0x90d8f0, 1); g.fillRect(18, 1, 5, 6);
-  // headlight
-  g.fillStyle(0xf0f0a0, 1); g.fillRect(21, 4, 4, 2);
-  // crash bars
-  g.fillStyle(0xa0a0a0, 1);
-  g.fillRect(5, 2, 1, 8); g.fillRect(21, 2, 1, 8);
-  // exhaust
-  g.fillStyle(0xb0b0b0, 1); g.fillRect(5, 9, 6, 1); g.fillRect(5, 10, 5, 1);
-  // rider — adventure gear
-  g.fillStyle(0xf8c880, 1); g.fillRect(13, 0, 3, 2);
-  g.fillStyle(0x2a7830, 1); g.fillRect(13, 0, 3, 1); // green helmet
-  g.fillStyle(0xd09050, 1); g.fillRect(12, 2, 5, 3); // tan jacket
-  g.fillStyle(0x503820, 1); g.fillRect(12, 5, 5, 5); // dark pants
-  g.generateTexture('vehicle_adventure', W, H);
-  g.destroy();
-}
-
-// ── HUD elements ─────────────────────────────────────────────────────────
-
-function makeGateIcon(scene: Phaser.Scene, key: string, color: number): void {
+function makeTex(
+  scene: Phaser.Scene,
+  key: string,
+  w: number,
+  h: number,
+  draw: (g: Phaser.GameObjects.Graphics) => void,
+): void {
   if (scene.textures.exists(key)) return;
   const g = scene.add.graphics();
-  const S = 8;
-  g.fillStyle(color, 1); g.fillRect(0, 0, S, S);
-  g.fillStyle(0x000000, 0.4);
-  g.fillRect(0, 0, S, 1); g.fillRect(0, 0, 1, S);
-  g.fillRect(S - 1, 0, 1, S); g.fillRect(0, S - 1, S, 1);
-  g.generateTexture(key, S, S);
+  draw(g);
+  g.generateTexture(key, w, h);
   g.destroy();
 }
 
-// ── Public API ──────────────────────────────────────────────────────────────
+// ── 16×16 Terrain Tiles ──────────────────────────────────────────────────────
+
+function buildTerrains(scene: Phaser.Scene): void {
+  // Paved road: rich asphalt + subtle grain + edge curb shading
+  makeTex(scene, 'tile_paved', T, T, g => {
+    px(g, 0, 0, P.roadMid, T, T);
+    px(g, 0, 0, P.roadDark, T, 1);
+    px(g, 0, T - 1, P.roadDark, T, 1);
+    const specks: [number, number, number][] = [
+      [2, 3, P.roadDark], [6, 2, P.gravel], [11, 4, P.roadDark], [14, 2, P.gravel],
+      [4, 7, P.gravel], [9, 9, P.roadDark], [13, 8, P.roadDark], [1, 12, P.gravel],
+      [7, 13, P.roadDark], [12, 14, P.gravel], [5, 11, P.roadDark], [15, 6, P.roadDark],
+    ];
+    for (const [x, y, c] of specks) px(g, x, y, c);
+  });
+
+  // Dirt road: warm 3-tone earth with wheel ruts & pebbles
+  makeTex(scene, 'tile_dirt', T, T, g => {
+    px(g, 0, 0, P.dirt, T, T);
+    px(g, 0, 3, P.umber, T, 2);
+    px(g, 0, 11, P.umber, T, 2);
+    px(g, 0, 5, P.sand, T, 1);
+    const clods: [number, number, number][] = [
+      [2, 1, P.sand], [7, 2, P.umber], [13, 1, P.sand],
+      [4, 7, P.umber], [9, 8, P.sand], [14, 9, P.umber],
+      [1, 14, P.sand], [10, 14, P.umber], [6, 15, P.sand],
+    ];
+    for (const [x, y, c] of clods) px(g, x, y, c, 2, 1);
+  });
+
+  // Forest trail: mossy grass borders with warm beaten dirt centre
+  makeTex(scene, 'tile_trail', T, T, g => {
+    px(g, 0, 0, P.trail, T, T);
+    px(g, 0, 0, P.grassDark, T, 3);
+    px(g, 0, 13, P.grassDark, T, 3);
+    px(g, 0, 3, P.grass, T, 1);
+    px(g, 0, 12, P.grass, T, 1);
+    px(g, 2, 6, P.dirt, 5, 2);
+    px(g, 9, 8, P.dirt, 6, 2);
+    px(g, 4, 10, P.umber, 3, 1);
+    px(g, 11, 5, P.sand, 2, 1);
+  });
+
+  // Gravel: textured stone chips
+  makeTex(scene, 'tile_gravel', T, T, g => {
+    px(g, 0, 0, P.gravel, T, T);
+    const stones: [number, number, number, number][] = [
+      [1, 1, P.rockMid, 2], [5, 2, P.markWhite, 2], [10, 1, P.rockDark, 2], [13, 3, P.rockMid, 2],
+      [2, 6, P.rockDark, 2], [7, 5, P.markWhite, 1], [9, 7, P.rockMid, 2], [14, 8, P.rockDark, 2],
+      [0, 11, P.markWhite, 2], [4, 10, P.rockMid, 2], [8, 12, P.rockDark, 2], [12, 13, P.markWhite, 2],
+      [3, 14, P.rockDark, 2], [10, 15, P.rockMid, 2],
+    ];
+    for (const [x, y, c, w] of stones) px(g, x, y, c, w, 1);
+  });
+
+  // Lush grass: 3-tone blades + wildflowers
+  makeTex(scene, 'tile_grass', T, T, g => {
+    px(g, 0, 0, P.grass, T, T);
+    const tufts: [number, number, number][] = [
+      [1, 2, P.grassDark], [2, 1, P.grassLight], [6, 3, P.grassDark], [7, 2, P.grassLight],
+      [12, 1, P.grassDark], [13, 2, P.grassLight], [3, 7, P.grassDark], [4, 6, P.grassLight],
+      [9, 8, P.grassDark], [10, 7, P.grassLight], [14, 9, P.grassDark], [15, 8, P.grassLight],
+      [2, 13, P.grassDark], [3, 12, P.grassLight], [8, 14, P.grassDark], [9, 13, P.grassLight],
+      [13, 12, P.grassDark], [14, 11, P.grassLight],
+    ];
+    for (const [x, y, c] of tufts) px(g, x, y, c, 1, 2);
+    // tiny wildflower dots
+    px(g, 11, 4, P.markYellow);
+    px(g, 5, 11, P.markWhite);
+  });
+
+  // Sand: warm desert/beach ripples with sunlit crests
+  makeTex(scene, 'tile_sand', T, T, g => {
+    px(g, 0, 0, P.sand, T, T);
+    px(g, 0, 3, P.rockWarm, T, 1);
+    px(g, 2, 2, P.markWhite, 5, 1);
+    px(g, 9, 3, P.dirt, 4, 1);
+    px(g, 0, 9, P.rockWarm, T, 1);
+    px(g, 7, 8, P.markWhite, 6, 1);
+    px(g, 1, 9, P.dirt, 4, 1);
+    px(g, 0, 14, P.rockWarm, T, 1);
+    px(g, 4, 13, P.markWhite, 5, 1);
+  });
+
+  // Mud: wet bog with dark rim & reflective water puddles
+  makeTex(scene, 'tile_mud', T, T, g => {
+    px(g, 0, 0, P.mud, T, T);
+    px(g, 2, 2, P.umber, 6, 4);
+    px(g, 3, 3, P.waterDark, 4, 2);
+    px(g, 4, 3, P.waterLight, 2, 1);
+    px(g, 9, 9, P.umber, 6, 5);
+    px(g, 10, 10, P.waterDark, 4, 3);
+    px(g, 11, 10, P.waterMid, 2, 1);
+    px(g, 1, 11, P.dirt, 3, 2);
+    px(g, 11, 3, P.dirt, 3, 1);
+  });
+
+  // Water frames (animated)
+  for (let frame = 0; frame < 2; frame++) {
+    makeTex(scene, `tile_water_${frame}`, T, T, g => {
+      px(g, 0, 0, P.waterMid, T, T);
+      const off = frame * 4;
+      px(g, (2 + off) % 14, 3, P.waterLight, 4, 1);
+      px(g, (8 + off) % 13, 7, P.waterDark, 5, 1);
+      px(g, (4 + off) % 13, 11, P.waterLight, 4, 1);
+      px(g, (10 + off) % 14, 14, P.waterDark, 4, 1);
+      if (frame === 0) px(g, 6, 3, P.markWhite, 2, 1);
+      else px(g, 10, 11, P.markWhite, 2, 1);
+    });
+  }
+
+  // 3/4 Cliff face (for slope wall)
+  makeTex(scene, 'tile_cliff', T, T, g => {
+    px(g, 0, 0, P.rockDark, T, T);
+    px(g, 0, 0, P.rockMid, T, 3);
+    px(g, 1, 4, P.rockMid, 6, 4);
+    px(g, 9, 3, P.rockMid, 6, 5);
+    px(g, 2, 10, P.rockMid, 5, 4);
+    px(g, 8, 9, P.rockMid, 7, 5);
+    px(g, 0, 0, P.outline, T, 1);
+    px(g, 7, 3, P.outline, 1, 12);
+    px(g, 1, 9, P.rockWarm, 4, 1);
+    px(g, 9, 8, P.rockWarm, 5, 1);
+  });
+}
+
+// ── 3/4 Perspective Props ────────────────────────────────────────────────────
+
+function buildProps(scene: Phaser.Scene): void {
+  // 3/4 Lush Forest Tree (24×32) with dark outline, 3 foliage tiers, trunk & shadow
+  makeTex(scene, 'prop_tree', 24, 32, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillEllipse(12, 29, 16, 6);
+    // trunk
+    px(g, 9, 20, P.outline, 6, 10);
+    px(g, 10, 20, P.umber, 4, 9);
+    px(g, 11, 20, P.dirt, 2, 8);
+    // foliage silhouette
+    g.fillStyle(P.outline, 1);
+    g.fillCircle(12, 14, 10);
+    g.fillCircle(7, 16, 6);
+    g.fillCircle(17, 16, 6);
+    g.fillCircle(12, 8, 7);
+    // dark shade
+    g.fillStyle(P.forestDark, 1);
+    g.fillCircle(12, 14, 9);
+    g.fillCircle(7, 16, 5);
+    g.fillCircle(17, 16, 5);
+    g.fillCircle(12, 8, 6);
+    // mid foliage
+    g.fillStyle(P.forestMid, 1);
+    g.fillCircle(11, 12, 7);
+    g.fillCircle(7, 14, 4);
+    g.fillCircle(16, 14, 4);
+    g.fillCircle(11, 7, 5);
+    // sunlit top highlights
+    g.fillStyle(P.forestLight, 1);
+    g.fillCircle(10, 6, 3);
+    g.fillCircle(7, 12, 2);
+    g.fillCircle(14, 10, 2);
+  });
+
+  // 3/4 Palm Tree (24×34)
+  makeTex(scene, 'prop_palm', 24, 34, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillEllipse(12, 31, 14, 5);
+    // curved trunk
+    for (let y = 11; y < 31; y++) {
+      const x = Math.round(11 + Math.sin((y - 11) * 0.15) * 2);
+      px(g, x - 1, y, P.outline, 4, 1);
+      px(g, x, y, y % 3 === 0 ? P.umber : P.dirt, 2, 1);
+    }
+    // fronds
+    const fronds: [number, number][] = [[-8, -2], [8, -2], [-9, 3], [9, 3], [-5, -6], [5, -6], [0, -7]];
+    for (const [dx, dy] of fronds) {
+      for (let i = 0; i <= 6; i++) {
+        const fx = Math.round(12 + (dx * i) / 6);
+        const fy = Math.round(10 + (dy * i) / 6 + (i * i) * 0.08);
+        px(g, fx - 1, fy - 1, P.outline, 4, 3);
+        px(g, fx, fy, i < 3 ? P.forestLight : P.forestMid, 2, 2);
+      }
+    }
+  });
+
+  // 3/4 Village House (48×42) — pitched terracotta roof, eave shadow, cream walls, door & windows
+  makeTex(scene, 'prop_house', 48, 42, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillRect(3, 37, 42, 5);
+    // walls
+    px(g, 5, 19, P.outline, 38, 20);
+    px(g, 6, 20, P.sand, 36, 18);
+    px(g, 6, 20, P.rockWarm, 36, 3); // under-eave shadow
+    // timber posts
+    px(g, 6, 20, P.umber, 2, 18);
+    px(g, 40, 20, P.umber, 2, 18);
+    // door
+    px(g, 20, 26, P.outline, 8, 12);
+    px(g, 21, 27, P.umber, 6, 11);
+    px(g, 25, 32, P.coinGold, 1, 1);
+    // windows
+    for (const wx of [10, 32]) {
+      px(g, wx, 24, P.outline, 6, 6);
+      px(g, wx + 1, 25, P.waterLight, 4, 4);
+      px(g, wx + 2, 25, P.markWhite, 1, 2);
+    }
+    // pitched roof (3/4 trapezoid)
+    for (let y = 0; y < 18; y++) {
+      const inset = Math.max(0, 14 - y);
+      const w = 48 - inset * 2;
+      px(g, inset, 2 + y, P.outline, w, 1);
+      if (y > 0 && y < 17) {
+        const tileColor = y % 3 === 0 ? P.umber : P.accentRed;
+        px(g, inset + 1, 2 + y, tileColor, w - 2, 1);
+      }
+    }
+    px(g, 14, 3, P.riderYellow, 20, 1); // ridge highlight
+  });
+
+  // 3/4 Roadside Tea Stall (40×32) — striped awning, counter, cups, vendor
+  makeTex(scene, 'prop_teastall', 40, 32, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillRect(2, 28, 36, 4);
+    // back wall & posts
+    px(g, 4, 12, P.outline, 32, 17);
+    px(g, 5, 13, P.umber, 30, 15);
+    // vendor behind counter
+    px(g, 17, 14, P.skinWarm, 4, 4);
+    px(g, 16, 18, P.riderWhite, 6, 4);
+    // front counter
+    px(g, 4, 21, P.outline, 32, 8);
+    px(g, 5, 22, P.dirt, 30, 6);
+    px(g, 5, 21, P.sand, 30, 2);
+    // cups
+    px(g, 10, 19, P.markWhite, 2, 2);
+    px(g, 14, 19, P.markWhite, 2, 2);
+    px(g, 26, 19, P.coinGold, 3, 2);
+    // striped awning
+    px(g, 2, 4, P.outline, 36, 10);
+    for (let x = 3; x < 37; x += 4) {
+      px(g, x, 5, P.accentRed, 2, 8);
+      px(g, x + 2, 5, P.markWhite, 2, 8);
+    }
+    px(g, 3, 12, P.rockDark, 34, 1);
+  });
+
+  // 3/4 Wooden Bridge (36×28)
+  makeTex(scene, 'prop_bridge', 36, 28, g => {
+    px(g, 0, 6, P.outline, 36, 16);
+    px(g, 0, 7, P.dirt, 36, 14);
+    for (let x = 2; x < 36; x += 4) {
+      px(g, x, 7, P.umber, 1, 14);
+    }
+    // railings + posts
+    px(g, 0, 3, P.outline, 36, 3);
+    px(g, 0, 4, P.sand, 36, 1);
+    px(g, 0, 21, P.outline, 36, 3);
+    px(g, 0, 22, P.sand, 36, 1);
+    for (let x = 1; x < 35; x += 11) {
+      px(g, x, 1, P.outline, 3, 24);
+      px(g, x + 1, 2, P.umber, 1, 22);
+    }
+  });
+
+  // 3/4 Signpost (16×22)
+  makeTex(scene, 'prop_sign', 16, 22, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillEllipse(8, 20, 8, 3);
+    px(g, 6, 10, P.outline, 4, 10);
+    px(g, 7, 10, P.umber, 2, 9);
+    px(g, 1, 2, P.outline, 14, 10);
+    px(g, 2, 3, P.borderGold, 12, 8);
+    px(g, 3, 5, P.umber, 10, 1);
+    px(g, 3, 7, P.umber, 7, 1);
+  });
+
+  // 3/4 Rock Boulder (22×18)
+  makeTex(scene, 'prop_rock', 22, 18, g => {
+    g.fillStyle(P.outline, 0.35);
+    g.fillEllipse(11, 15, 18, 6);
+    g.fillStyle(P.outline, 1);
+    g.fillEllipse(11, 10, 18, 13);
+    g.fillStyle(P.rockDark, 1);
+    g.fillEllipse(11, 10, 16, 11);
+    g.fillStyle(P.rockMid, 1);
+    g.fillEllipse(10, 8, 12, 8);
+    g.fillStyle(P.gravel, 1);
+    g.fillEllipse(8, 6, 6, 4);
+  });
+
+  // Wooden Fence / Guardrail (16×14)
+  makeTex(scene, 'prop_fence', 16, 14, g => {
+    px(g, 0, 4, P.outline, 16, 3);
+    px(g, 0, 5, P.sand, 16, 1);
+    px(g, 0, 9, P.outline, 16, 3);
+    px(g, 0, 10, P.umber, 16, 1);
+    for (const x of [2, 11]) {
+      px(g, x, 2, P.outline, 3, 12);
+      px(g, x + 1, 3, P.dirt, 1, 10);
+    }
+  });
+}
+
+// ── 8-Dir 3/4-View Vehicle + Rider Sprites (28×28) ──────────────────────────
+// Poses: 'down', 'down_right', 'right', 'up_right', 'up' (left uses flipX!)
+
+type DirPose = 'down' | 'down_right' | 'right' | 'up_right' | 'up';
+
+interface VehicleStyle {
+  body: number;
+  accent: number;
+  helmet: number;
+  jacket: number;
+  wheelR: number;
+  chunky: boolean;
+}
+
+const VEHICLE_STYLES: Record<string, VehicleStyle> = {
+  cycle: {
+    body: P.riderBlue,
+    accent: P.metalHi,
+    helmet: P.riderBlue,
+    jacket: P.riderWhite,
+    wheelR: 3,
+    chunky: false,
+  },
+  moped: {
+    body: P.riderYellow,
+    accent: P.metalHi,
+    helmet: P.riderRed,
+    jacket: P.riderBlue,
+    wheelR: 3,
+    chunky: false,
+  },
+  bike: {
+    body: P.accentRed,
+    accent: P.metalMid,
+    helmet: P.riderBlue,
+    jacket: P.navy,
+    wheelR: 4,
+    chunky: true,
+  },
+  adventure: {
+    body: P.riderGreen,
+    accent: P.borderGold,
+    helmet: P.riderBlue,
+    jacket: P.dirt,
+    wheelR: 4,
+    chunky: true,
+  },
+};
+
+function drawWheel(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
+  g.fillStyle(P.outline, 1);
+  g.fillCircle(x, y, r + 1);
+  g.fillStyle(P.metalDark, 1);
+  g.fillCircle(x, y, r);
+  g.fillStyle(P.metalHi, 1);
+  g.fillCircle(x, y, Math.max(1, r - 2));
+}
+
+function drawRiderAndBike(
+  g: Phaser.GameObjects.Graphics,
+  st: VehicleStyle,
+  pose: DirPose,
+): void {
+  const cx = 14;
+  const cy = 15;
+
+  // Ground drop shadow
+  g.fillStyle(P.outline, 0.4);
+  g.fillEllipse(cx, 24, st.chunky ? 18 : 14, 6);
+
+  if (pose === 'right') {
+    // Side 3/4 view facing right
+    drawWheel(g, cx - 7, cy + 5, st.wheelR);
+    drawWheel(g, cx + 7, cy + 5, st.wheelR);
+    // frame / body
+    px(g, cx - 8, cy, P.outline, 16, 6);
+    px(g, cx - 7, cy + 1, st.body, 14, 4);
+    px(g, cx - 2, cy - 1, st.accent, 6, 3); // tank/seat
+    // handlebar & headlight
+    px(g, cx + 5, cy - 4, P.outline, 3, 5);
+    px(g, cx + 6, cy - 3, P.metalHi, 1, 3);
+    px(g, cx + 8, cy - 1, P.markYellow, 2, 2);
+    // rider legs & torso & blue helmet
+    px(g, cx - 3, cy - 5, P.outline, 7, 9);
+    px(g, cx - 2, cy - 4, st.jacket, 5, 5);
+    px(g, cx - 1, cy + 1, P.indigo, 4, 3);
+    px(g, cx - 2, cy - 10, P.outline, 6, 6);
+    px(g, cx - 1, cy - 9, st.helmet, 4, 4);
+    px(g, cx + 2, cy - 8, P.markWhite, 2, 2); // visor
+  } else if (pose === 'down') {
+    // Front 3/4 view facing camera
+    drawWheel(g, cx, cy + 6, st.wheelR);
+    px(g, cx - 5, cy - 1, P.outline, 10, 8);
+    px(g, cx - 4, cy, st.body, 8, 6);
+    // wide handlebars + headlight
+    px(g, cx - 7, cy - 3, P.outline, 14, 3);
+    px(g, cx - 6, cy - 2, P.metalHi, 12, 1);
+    px(g, cx - 2, cy + 1, P.markYellow, 4, 2);
+    // rider torso + helmet
+    px(g, cx - 4, cy - 6, P.outline, 8, 7);
+    px(g, cx - 3, cy - 5, st.jacket, 6, 5);
+    px(g, cx - 3, cy - 11, P.outline, 6, 6);
+    px(g, cx - 2, cy - 10, st.helmet, 4, 4);
+    px(g, cx - 1, cy - 8, P.skinLight, 2, 2); // face
+  } else if (pose === 'up') {
+    // Rear 3/4 view (like the reference image!)
+    drawWheel(g, cx, cy + 6, st.wheelR);
+    px(g, cx - 5, cy - 1, P.outline, 10, 8);
+    px(g, cx - 4, cy, st.body, 8, 6);
+    px(g, cx - 2, cy + 2, P.accentRed, 4, 2); // tail light
+    // handlebars
+    px(g, cx - 7, cy - 3, P.outline, 14, 2);
+    // rider back + helmet
+    px(g, cx - 4, cy - 6, P.outline, 8, 7);
+    px(g, cx - 3, cy - 5, st.jacket, 6, 5);
+    px(g, cx - 3, cy - 11, P.outline, 6, 6);
+    px(g, cx - 2, cy - 10, st.helmet, 4, 4);
+    px(g, cx - 1, cy - 10, P.metalHi, 2, 1); // helmet highlight
+  } else if (pose === 'down_right') {
+    // Diagonal front-right 3/4 view
+    drawWheel(g, cx - 5, cy + 4, st.wheelR);
+    drawWheel(g, cx + 5, cy + 7, st.wheelR);
+    px(g, cx - 6, cy - 1, P.outline, 12, 7);
+    px(g, cx - 5, cy, st.body, 10, 5);
+    px(g, cx + 4, cy + 1, P.markYellow, 3, 2); // headlight
+    px(g, cx + 1, cy - 3, P.metalHi, 7, 2); // handlebar
+    // rider
+    px(g, cx - 4, cy - 6, P.outline, 7, 8);
+    px(g, cx - 3, cy - 5, st.jacket, 5, 5);
+    px(g, cx - 2, cy - 11, P.outline, 6, 6);
+    px(g, cx - 1, cy - 10, st.helmet, 4, 4);
+    px(g, cx + 1, cy - 8, P.skinLight, 2, 2);
+  } else {
+    // up_right: diagonal rear-right 3/4 view (classic racing angle!)
+    drawWheel(g, cx - 5, cy + 7, st.wheelR);
+    drawWheel(g, cx + 5, cy + 4, st.wheelR);
+    px(g, cx - 6, cy - 1, P.outline, 12, 7);
+    px(g, cx - 5, cy, st.body, 10, 5);
+    px(g, cx - 6, cy + 2, P.accentRed, 2, 2); // tail light
+    // rider leaning forward
+    px(g, cx - 3, cy - 6, P.outline, 7, 8);
+    px(g, cx - 2, cy - 5, st.jacket, 5, 5);
+    px(g, cx - 2, cy - 11, P.outline, 6, 6);
+    px(g, cx - 1, cy - 10, st.helmet, 4, 4);
+    px(g, cx, cy - 10, P.metalHi, 2, 1);
+  }
+}
+
+function buildVehicles(scene: Phaser.Scene): void {
+  const poses: DirPose[] = ['down', 'down_right', 'right', 'up_right', 'up'];
+  for (const [id, st] of Object.entries(VEHICLE_STYLES)) {
+    for (const pose of poses) {
+      makeTex(scene, `vehicle_${id}_${pose}`, 28, 28, g => drawRiderAndBike(g, st, pose));
+    }
+  }
+}
+
+// ── HUD Icons ────────────────────────────────────────────────────────────────
+
+function buildHudIcons(scene: Phaser.Scene): void {
+  // Checkered flag (12×12)
+  makeTex(scene, 'ui_flag', 12, 12, g => {
+    px(g, 1, 1, P.metalHi, 1, 10);
+    px(g, 2, 1, P.outline, 9, 7);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const white = (r + c) % 2 === 0;
+        px(g, 3 + c * 2, 2 + r * 2, white ? P.markWhite : P.outline, 2, 2);
+      }
+    }
+  });
+
+  // Gold coin (10×10)
+  makeTex(scene, 'ui_coin', 10, 10, g => {
+    g.fillStyle(P.outline, 1);
+    g.fillCircle(5, 5, 5);
+    g.fillStyle(P.coinShadow, 1);
+    g.fillCircle(5, 5, 4);
+    g.fillStyle(P.coinGold, 1);
+    g.fillCircle(4, 4, 3);
+    px(g, 4, 3, P.markWhite, 1, 3);
+  });
+}
+
+// ── Public API ───────────────────────────────────────────────────────────────
 
 export function generateAll(scene: Phaser.Scene): void {
-  makePaved(scene);
-  makeDirt(scene);
-  makeTrail(scene);
-  makeGravel(scene);
-  makeGrass(scene);
-  makeSand(scene);
-  makeMud(scene);
-
-  makeTree(scene);
-  makePalmTree(scene);
-  makeHouse(scene);
-  makeTeaStall(scene);
-  makeBridge(scene);
-  makeRiver(scene);
-  makeSignpost(scene);
-  makeMountain(scene);
-  makeCloud(scene);
-  makeSky(scene);
-
-  makeCycleSprite(scene);
-  makeMopedSprite(scene);
-  makeBikeSprite(scene);
-  makeAdventureSprite(scene);
-
-  makeGateIcon(scene, 'gate_icon_narrow', 0x60c8f0);
-  makeGateIcon(scene, 'gate_icon_weight', 0xd4b464);
-  makeGateIcon(scene, 'gate_icon_ford',   0x4080c0);
-  makeGateIcon(scene, 'gate_icon_gap',    0xf07020);
-  makeGateIcon(scene, 'gate_icon_surface',0x5a4030);
+  buildTerrains(scene);
+  buildProps(scene);
+  buildVehicles(scene);
+  buildHudIcons(scene);
 }
 
 export const TERRAIN_TILE_KEY: Record<string, string> = {
-  paved: 'tile_paved',
-  dirt:  'tile_dirt',
-  trail: 'tile_trail',
-  gravel:'tile_gravel',
-  grass: 'tile_grass',
-  sand:  'tile_sand',
-  mud:   'tile_mud',
+  paved:  'tile_paved',
+  dirt:   'tile_dirt',
+  trail:  'tile_trail',
+  gravel: 'tile_gravel',
+  grass:  'tile_grass',
+  sand:   'tile_sand',
+  mud:    'tile_mud',
 };
 
-export const VEHICLE_SPRITE_KEY: Record<string, string> = {
-  cycle:     'vehicle_cycle',
-  moped:     'vehicle_moped',
-  bike:      'vehicle_bike',
-  adventure: 'vehicle_adventure',
-};
+export function getVehiclePose(headingRad: number): { pose: DirPose; flipX: boolean } {
+  // Normalize heading to [0, 2π), where 0 = right, π/2 = down, π = left, -π/2 = up
+  let a = headingRad % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  const sector = Math.round(a / (Math.PI / 4)) % 8;
+  switch (sector) {
+    case 0: return { pose: 'right',      flipX: false };
+    case 1: return { pose: 'down_right', flipX: false };
+    case 2: return { pose: 'down',       flipX: false };
+    case 3: return { pose: 'down_right', flipX: true };
+    case 4: return { pose: 'right',      flipX: true };
+    case 5: return { pose: 'up_right',   flipX: true };
+    case 6: return { pose: 'up',         flipX: false };
+    case 7: return { pose: 'up_right',   flipX: false };
+    default: return { pose: 'right',     flipX: false };
+  }
+}
